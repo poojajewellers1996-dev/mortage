@@ -93,11 +93,12 @@ export function buildApp(): FastifyInstance {
     return {
       name: 'Girvi Management Backend API',
       status: 'online',
-      version: '1.0.0',
+      version: '1.1.0',
       timestamp: new Date().toISOString(),
       routes: {
         health: '/health',
         api: '/api',
+        partyLedger: '/api/party-ledger',
       },
     };
   });
