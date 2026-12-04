@@ -69,7 +69,11 @@ function PartyLedgerPageInner() {
         }
       })
       .catch((err) => {
-        toast.error(err.message || "Failed to load party ledgers.");
+        if (err?.statusCode === 404) {
+          toast.error("Party Ledger backend API (/api/party-ledger) returned 404. Please check that Render backend has finished deploying the latest commit.");
+        } else {
+          toast.error(err.message || "Failed to load party ledgers.");
+        }
       })
       .finally(() => {
         if (!silent) setIsLoading(false);
