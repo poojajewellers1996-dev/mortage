@@ -21,7 +21,11 @@ export function getStoredAuthToken(): string | null {
   return sessionStorage.getItem("girvi_token") || localStorage.getItem("girvi_token");
 }
 
+let lastWarmupAt = 0;
+let preloadedDashboardOverview: { promise: Promise<{ success: boolean; data: any }>; ts: number } | null = null;
+
 export function clearStoredAuth() {
+  preloadedDashboardOverview = null;
   if (typeof window === "undefined") return;
   sessionStorage.removeItem("girvi_token");
   sessionStorage.removeItem("girvi_user");
@@ -118,6 +122,15 @@ export async function apiFetch<T = any>(endpoint: string, options: FetchOptions 
 
 // API Endpoints Services
 export const api = {
+  // Warm up backend & DB connection pool silently before user submits login
+  warmup: () => {
+    if (typeof window === "undefined") return;
+    const now = Date.now();
+    if (now - lastWarmupAt < 15000) return;
+    lastWarmupAt = now;
+    fetch(`${API_BASE}/health`, { method: "GET", cache: "no-store" }).catch(() => {});
+  },
+
   // Auth
   login: (credentials: { email: string; password: string; rememberMe?: boolean }) =>
     apiFetch<{ success: boolean; token: string; user: any; expiresIn?: number }>("/api/auth/login", {
@@ -239,6 +252,22 @@ export const api = {
     }),
 
   // Dashboard
+  preloadDashboardOverview: () => {
+    const promise = apiFetch<{ success: boolean; data: any }>("/api/dashboard/overview");
+    // Prevent unhandled rejection if user navigates away before consuming
+    promise.catch(() => {});
+    preloadedDashboardOverview = { promise, ts: Date.now() };
+    return promise;
+  },
+  getDashboardOverview: () => {
+    if (preloadedDashboardOverview && Date.now() - preloadedDashboardOverview.ts < 10000) {
+      const { promise } = preloadedDashboardOverview;
+      preloadedDashboardOverview = null;
+      return promise;
+    }
+    preloadedDashboardOverview = null;
+    return apiFetch<{ success: boolean; data: any }>("/api/dashboard/overview");
+  },
   getDashboardSummary: () =>
     apiFetch<{ success: boolean; data: any }>("/api/dashboard/summary"),
   getDashboardAnalytics: () =>

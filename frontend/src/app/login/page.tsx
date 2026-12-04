@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, Suspense } from "react";
+import { useState, useEffect, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
 import { api } from "@/lib/api";
@@ -24,6 +24,12 @@ function LoginForm() {
   const { login } = useAuth();
   const router = useRouter();
 
+  // Warm up backend & prefetch dashboard bundle while user types credentials
+  useEffect(() => {
+    api.warmup();
+    router.prefetch("/dashboard");
+  }, [router]);
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage("");
@@ -33,15 +39,17 @@ function LoginForm() {
       const res = await api.login({ email, password, rememberMe });
       if (res.success && res.token && res.user) {
         login(res.token, res.user, rememberMe, res.expiresIn);
+        api.preloadDashboardOverview();
         toast.success(`Welcome back, ${res.user.name}`);
         router.push("/dashboard");
+        return;
       } else {
         setErrorMessage("Invalid credentials or server response.");
+        setIsLoading(false);
       }
     } catch (err: any) {
       setErrorMessage(err.message || "Failed to log in. Please check your credentials.");
       toast.error(err.message || "Login failed");
-    } finally {
       setIsLoading(false);
     }
   };

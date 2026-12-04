@@ -11,8 +11,8 @@ const isSupabase = connectionString.includes('supabase.co') || connectionString.
 
 export const client = postgres(connectionString, {
   max: 10,
-  idle_timeout: 20,
-  connect_timeout: 10,
+  idle_timeout: 60,
+  connect_timeout: 15,
   ssl: isSupabase ? 'require' : false,
 });
 

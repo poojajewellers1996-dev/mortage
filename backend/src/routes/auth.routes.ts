@@ -58,7 +58,14 @@ export async function authRoutes(fastify: FastifyInstance) {
 
     try {
       const userList = await db
-        .select()
+        .select({
+          id: users.id,
+          name: users.name,
+          email: users.email,
+          role: users.role,
+          isActive: users.isActive,
+          passwordHash: users.passwordHash,
+        })
         .from(users)
         .where(eq(users.email, email.toLowerCase().trim()))
         .limit(1);
@@ -127,7 +134,8 @@ export async function authRoutes(fastify: FastifyInstance) {
         { expiresIn: `${tokenExpiresInSeconds}s` }
       );
 
-      await AuditService.log({
+      // Write audit log in background so login response returns immediately
+      void AuditService.log({
         userId: user.id,
         action: 'LOGIN',
         entityName: 'users',
@@ -158,7 +166,7 @@ export async function authRoutes(fastify: FastifyInstance) {
   // POST /api/auth/logout
   fastify.post('/logout', { preHandler: [authenticate] }, async (request, reply) => {
     if (request.user) {
-      await AuditService.log({
+      void AuditService.log({
         userId: request.user.id,
         action: 'LOGOUT',
         entityName: 'users',

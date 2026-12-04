@@ -181,6 +181,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   // Initial Authentication Check on Page Load
   useEffect(() => {
+    let cancelled = false;
     const storedToken = getStoredAuthToken();
     const storedUserRaw =
       sessionStorage.getItem("girvi_user") || localStorage.getItem("girvi_user");
@@ -194,14 +195,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       try {
-        setToken(storedToken);
         const parsedUser = JSON.parse(storedUserRaw);
+        setToken(storedToken);
         setUser(parsedUser);
+        // Immediately unblock UI so dashboard data starts loading in parallel with background /me check
+        setIsLoading(false);
 
-        // Verify with backend
+        // Verify token & user active status in background
         api
           .getMe()
           .then((res) => {
+            if (cancelled) return;
             if (res.success && res.user) {
               setUser(res.user);
               if (localStorage.getItem("girvi_token")) {
@@ -213,12 +217,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               logout("expired");
             }
           })
-          .catch(() => {
-            // Token might be invalid or expired on backend
-            logout("expired");
-          })
-          .finally(() => {
-            setIsLoading(false);
+          .catch((err) => {
+            if (cancelled) return;
+            if (err?.statusCode === 401 || err?.statusCode === 403) {
+              logout("expired");
+            }
           });
       } catch {
         logout("expired");
@@ -227,6 +230,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } else {
       setIsLoading(false);
     }
+
+    return () => {
+      cancelled = true;
+    };
   }, [checkSessionValidity, logout]);
 
   // User Activity Tracking & Periodic Inactivity Polling
