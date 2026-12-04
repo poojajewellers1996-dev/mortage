@@ -375,6 +375,7 @@ export const api = {
     notes?: string;
     openingGoldWeight: number;
     openingSilverWeight: number;
+    openingAmountBalance?: number;
   }) =>
     apiFetch<{ success: boolean; data: any; message: string }>("/api/party-ledger", {
       method: "POST",
@@ -388,6 +389,7 @@ export const api = {
       notes?: string;
       openingGoldWeight: number;
       openingSilverWeight: number;
+      openingAmountBalance?: number;
     }
   ) =>
     apiFetch<{ success: boolean; data: any; message: string }>(`/api/party-ledger/${id}`, {
@@ -402,8 +404,8 @@ export const api = {
     id: string,
     data: {
       entryDate: string;
-      entryType: "amount_rate_cut" | "metal_given" | "metal_added";
-      metalType: "Gold" | "Silver";
+      entryType: "amount_rate_cut" | "amount_bill_add" | "metal_given" | "metal_added";
+      metalType: "Gold" | "Silver" | "Amount";
       amount?: number;
       rateCut?: number;
       rateUnit?: "per_1g" | "per_10g" | "per_1kg";
@@ -423,8 +425,8 @@ export const api = {
     entryId: string,
     data: {
       entryDate: string;
-      entryType: "amount_rate_cut" | "metal_given" | "metal_added";
-      metalType: "Gold" | "Silver";
+      entryType: "amount_rate_cut" | "amount_bill_add" | "metal_given" | "metal_added";
+      metalType: "Gold" | "Silver" | "Amount";
       amount?: number;
       rateCut?: number;
       rateUnit?: "per_1g" | "per_10g" | "per_1kg";

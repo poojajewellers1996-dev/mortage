@@ -35,6 +35,9 @@ async function migratePartyLedger() {
 
       CREATE INDEX IF NOT EXISTS idx_party_ledger_entries_party_id ON party_ledger_entries(party_id);
       CREATE INDEX IF NOT EXISTS idx_party_ledger_entries_date ON party_ledger_entries(entry_date);
+
+      ALTER TABLE party_ledgers ADD COLUMN IF NOT EXISTS opening_amount_balance NUMERIC(14, 2) NOT NULL DEFAULT 0.00;
+      ALTER TABLE party_ledgers ADD COLUMN IF NOT EXISTS current_amount_balance NUMERIC(14, 2) NOT NULL DEFAULT 0.00;
     `);
     console.log('✅ Party ledger tables created successfully in PostgreSQL!');
   } catch (err) {

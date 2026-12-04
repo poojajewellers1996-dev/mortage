@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 
 type RateUnit = "per_1g" | "per_10g" | "per_1kg";
-type EntryType = "amount_rate_cut" | "metal_given" | "metal_added";
+type EntryType = "amount_rate_cut" | "amount_bill_add" | "metal_given" | "metal_added";
 type MetalType = "Gold" | "Silver";
 
 export function formatRateUnitLabel(unit?: string): string {
@@ -48,6 +48,7 @@ export function PartyFormModal({ isOpen, party, onClose, onSuccess }: PartyFormM
   const [notes, setNotes] = useState("");
   const [openingGoldWeight, setOpeningGoldWeight] = useState("0");
   const [openingSilverWeight, setOpeningSilverWeight] = useState("0");
+  const [openingAmountBalance, setOpeningAmountBalance] = useState("0");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
@@ -58,12 +59,14 @@ export function PartyFormModal({ isOpen, party, onClose, onSuccess }: PartyFormM
         setNotes(party.notes || "");
         setOpeningGoldWeight(String(party.openingGoldWeight ?? "0"));
         setOpeningSilverWeight(String(party.openingSilverWeight ?? "0"));
+        setOpeningAmountBalance(String(party.openingAmountBalance ?? "0"));
       } else {
         setPartyName("");
         setMobileNumber("");
         setNotes("");
         setOpeningGoldWeight("");
         setOpeningSilverWeight("");
+        setOpeningAmountBalance("");
       }
     }
   }, [isOpen, party]);
@@ -79,8 +82,9 @@ export function PartyFormModal({ isOpen, party, onClose, onSuccess }: PartyFormM
 
     const goldVal = parseFloat(openingGoldWeight || "0");
     const silverVal = parseFloat(openingSilverWeight || "0");
-    if (isNaN(goldVal) || isNaN(silverVal)) {
-      toast.error("Please enter valid opening balance weights.");
+    const amtVal = parseFloat(openingAmountBalance || "0");
+    if (isNaN(goldVal) || isNaN(silverVal) || isNaN(amtVal)) {
+      toast.error("Please enter valid opening balance values.");
       return;
     }
 
@@ -92,6 +96,7 @@ export function PartyFormModal({ isOpen, party, onClose, onSuccess }: PartyFormM
         notes: notes.trim() || undefined,
         openingGoldWeight: goldVal,
         openingSilverWeight: silverVal,
+        openingAmountBalance: amtVal,
       };
 
       const res = isEdit && party
@@ -188,17 +193,17 @@ export function PartyFormModal({ isOpen, party, onClose, onSuccess }: PartyFormM
             </div>
           </div>
 
-          {/* Opening Balance Gold & Silver */}
+          {/* Opening Balance Gold, Silver & Amount */}
           <div className="rounded-xl border border-amber-200 bg-amber-50/40 p-4 space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold uppercase tracking-wider text-amber-950 flex items-center gap-1.5">
                 <Scale className="h-4 w-4 text-amber-600" />
                 Opening Balance (प्रारंभिक शेष)
               </span>
-              <span className="text-[10px] font-semibold text-amber-700">In Grams (g)</span>
+              <span className="text-[10px] font-semibold text-amber-700">Gold / Silver (g) &amp; Amount (₹)</span>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="space-y-1.5">
                 <Label htmlFor="openingGold" className="text-xs font-bold text-amber-900">
                   🪙 Opening Gold (g)
@@ -226,6 +231,21 @@ export function PartyFormModal({ isOpen, party, onClose, onSuccess }: PartyFormM
                   value={openingSilverWeight}
                   onChange={(e) => setOpeningSilverWeight(e.target.value)}
                   className="bg-white border-slate-300 font-mono font-bold text-slate-900"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="openingAmount" className="text-xs font-bold text-emerald-900">
+                  ₹ Opening Amount
+                </Label>
+                <Input
+                  id="openingAmount"
+                  type="number"
+                  step="0.01"
+                  placeholder="0.00"
+                  value={openingAmountBalance}
+                  onChange={(e) => setOpeningAmountBalance(e.target.value)}
+                  className="bg-white border-emerald-300 font-mono font-bold text-emerald-950"
                 />
               </div>
             </div>
@@ -281,6 +301,7 @@ export function PartyEntryModal({
   const isEdit = !!editingEntry;
 
   const [entryType, setEntryType] = useState<EntryType>(initialMode);
+  const [useRateCut, setUseRateCut] = useState<boolean>(true);
   const [metalType, setMetalType] = useState<MetalType>("Gold");
   const [entryDate, setEntryDate] = useState("");
   const [amount, setAmount] = useState("");
@@ -291,26 +312,39 @@ export function PartyEntryModal({
   const [remarks, setRemarks] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const isAmountMode = entryType === "amount_rate_cut" || entryType === "amount_bill_add";
+  const isAddingOperation = entryType === "amount_bill_add" || entryType === "metal_added";
+
   useEffect(() => {
     if (!isOpen) return;
     const today = new Date().toISOString().split("T")[0];
 
     if (editingEntry) {
       setEntryType(editingEntry.entryType);
-      setMetalType(editingEntry.metalType);
+      const hasMetalWeight =
+        editingEntry.metalType !== "Amount" &&
+        (parseFloat(String(editingEntry.weightGrams || 0)) || 0) > 0;
+      setUseRateCut(hasMetalWeight);
+      setMetalType(editingEntry.metalType === "Silver" ? "Silver" : "Gold");
       setEntryDate(editingEntry.entryDate || today);
       setAmount(
-        editingEntry.entryType === "amount_rate_cut" ? String(editingEntry.amount || "") : ""
+        editingEntry.entryType === "amount_rate_cut" || editingEntry.entryType === "amount_bill_add"
+          ? String(editingEntry.amount || "")
+          : ""
       );
       setRateCut(
-        editingEntry.entryType === "amount_rate_cut" ? String(editingEntry.rateCut || "") : ""
+        hasMetalWeight &&
+          (editingEntry.entryType === "amount_rate_cut" || editingEntry.entryType === "amount_bill_add")
+          ? String(editingEntry.rateCut || "")
+          : ""
       );
       setRateUnit((editingEntry.rateUnit as RateUnit) || "per_1g");
-      setWeightGrams(String(editingEntry.weightGrams || ""));
+      setWeightGrams(hasMetalWeight ? String(editingEntry.weightGrams || "") : "");
       setIsWeightManuallyEdited(true);
       setRemarks(editingEntry.remarks || "");
     } else {
       setEntryType(initialMode);
+      setUseRateCut(initialMode === "amount_rate_cut");
       setMetalType("Gold");
       setEntryDate(today);
       setAmount("");
@@ -322,9 +356,9 @@ export function PartyEntryModal({
     }
   }, [isOpen, initialMode, editingEntry]);
 
-  // Auto-calculate adjusted metal weight when Amount Given or Rate Cut changes
+  // Auto-calculate adjusted metal weight when Amount + Rate Cut are active
   useEffect(() => {
-    if (entryType !== "amount_rate_cut" || isWeightManuallyEdited) return;
+    if (!isAmountMode || !useRateCut || isWeightManuallyEdited) return;
     const amt = parseFloat(amount || "0");
     const rate = parseFloat(rateCut || "0");
     if (amt > 0 && rate > 0) {
@@ -337,28 +371,47 @@ export function PartyEntryModal({
       }
     }
     setWeightGrams("");
-  }, [entryType, amount, rateCut, rateUnit, isWeightManuallyEdited]);
+  }, [isAmountMode, useRateCut, amount, rateCut, rateUnit, isWeightManuallyEdited]);
 
   const currentGold = parseFloat(String(party?.currentGoldWeight || 0)) || 0;
   const currentSilver = parseFloat(String(party?.currentSilverWeight || 0)) || 0;
-  const activeCurrentBalance = metalType === "Gold" ? currentGold : currentSilver;
+  const currentAmount = parseFloat(String(party?.currentAmountBalance || 0)) || 0;
+
+  const affectsMetal = !isAmountMode || useRateCut;
+  const activeCurrentBalance = affectsMetal
+    ? metalType === "Gold"
+      ? currentGold
+      : currentSilver
+    : currentAmount;
+
   const enteredWeight = parseFloat(weightGrams || "0") || 0;
+  const enteredAmount = parseFloat(amount || "0") || 0;
+  const enteredDelta = affectsMetal ? enteredWeight : enteredAmount;
 
-  // If editing an existing entry of the same metal, exclude its old impact for accurate live preview
+  // Exclude old entry's impact when editing for accurate live balance preview
   const baseBalanceForPreview = useMemo(() => {
-    if (!editingEntry || editingEntry.metalType !== metalType) {
-      return activeCurrentBalance;
-    }
-    const oldWt = parseFloat(String(editingEntry.weightGrams || 0)) || 0;
-    return editingEntry.entryType === "metal_added"
-      ? activeCurrentBalance - oldWt
-      : activeCurrentBalance + oldWt;
-  }, [editingEntry, metalType, activeCurrentBalance]);
+    if (!editingEntry) return activeCurrentBalance;
 
-  const projectedBalance =
-    entryType === "metal_added"
-      ? baseBalanceForPreview + enteredWeight
-      : baseBalanceForPreview - enteredWeight;
+    const oldWasAmount =
+      (editingEntry.entryType === "amount_rate_cut" || editingEntry.entryType === "amount_bill_add") &&
+      (editingEntry.metalType === "Amount" || (parseFloat(String(editingEntry.weightGrams || 0)) || 0) === 0);
+
+    if (affectsMetal) {
+      if (oldWasAmount || editingEntry.metalType !== metalType) return activeCurrentBalance;
+      const oldWt = parseFloat(String(editingEntry.weightGrams || 0)) || 0;
+      const oldWasAdd = editingEntry.entryType === "metal_added" || editingEntry.entryType === "amount_bill_add";
+      return oldWasAdd ? activeCurrentBalance - oldWt : activeCurrentBalance + oldWt;
+    } else {
+      if (!oldWasAmount) return activeCurrentBalance;
+      const oldAmt = parseFloat(String(editingEntry.amount || 0)) || 0;
+      const oldWasAdd = editingEntry.entryType === "amount_bill_add";
+      return oldWasAdd ? activeCurrentBalance - oldAmt : activeCurrentBalance + oldAmt;
+    }
+  }, [editingEntry, affectsMetal, metalType, activeCurrentBalance]);
+
+  const projectedBalance = isAddingOperation
+    ? baseBalanceForPreview + enteredDelta
+    : baseBalanceForPreview - enteredDelta;
 
   if (!isOpen || !party) return null;
 
@@ -369,18 +422,24 @@ export function PartyEntryModal({
     const rateNum = parseFloat(rateCut || "0");
     const wtNum = parseFloat(weightGrams || "0");
 
-    if (entryType === "amount_rate_cut") {
+    if (isAmountMode) {
       if (isNaN(amtNum) || amtNum <= 0) {
-        toast.error("Please enter the Amount Given (₹).");
+        toast.error(
+          entryType === "amount_bill_add"
+            ? "Please enter the Amount Bill (₹)."
+            : "Please enter the Amount Given (₹)."
+        );
         return;
       }
-      if ((isNaN(rateNum) || rateNum <= 0) && (isNaN(wtNum) || wtNum <= 0)) {
-        toast.error("Please enter the Rate Cut (₹) to calculate metal weight.");
-        return;
-      }
-      if (isNaN(wtNum) || wtNum <= 0) {
-        toast.error("Final adjusted metal weight must be greater than zero.");
-        return;
+      if (useRateCut) {
+        if ((isNaN(rateNum) || rateNum <= 0) && (isNaN(wtNum) || wtNum <= 0)) {
+          toast.error("Please enter the Rate Cut (₹) to calculate metal weight.");
+          return;
+        }
+        if (isNaN(wtNum) || wtNum <= 0) {
+          toast.error("Final adjusted metal weight must be greater than zero.");
+          return;
+        }
       }
     } else {
       if (isNaN(wtNum) || wtNum <= 0) {
@@ -394,11 +453,11 @@ export function PartyEntryModal({
       const payload = {
         entryDate,
         entryType,
-        metalType,
-        amount: entryType === "amount_rate_cut" ? amtNum : 0,
-        rateCut: entryType === "amount_rate_cut" ? rateNum : 0,
+        metalType: isAmountMode && !useRateCut ? ("Amount" as const) : metalType,
+        amount: isAmountMode ? amtNum : 0,
+        rateCut: isAmountMode && useRateCut ? rateNum : 0,
         rateUnit,
-        weightGrams: wtNum,
+        weightGrams: isAmountMode ? (useRateCut ? wtNum : 0) : wtNum,
         remarks: remarks.trim() || undefined,
       };
 
@@ -429,6 +488,8 @@ export function PartyEntryModal({
           className={`p-4 text-white flex items-center justify-between ${
             entryType === "amount_rate_cut"
               ? "bg-gradient-to-r from-amber-600 via-amber-700 to-amber-800"
+              : entryType === "amount_bill_add"
+              ? "bg-gradient-to-r from-sky-600 via-sky-700 to-indigo-800"
               : entryType === "metal_given"
               ? "bg-gradient-to-r from-slate-800 via-slate-900 to-slate-950"
               : "bg-gradient-to-r from-emerald-600 via-emerald-700 to-emerald-800"
@@ -436,7 +497,7 @@ export function PartyEntryModal({
         >
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center">
-              {entryType === "amount_rate_cut" ? (
+              {isAmountMode ? (
                 <IndianRupee className="w-5 h-5 text-white" />
               ) : (
                 <Scale className="w-5 h-5 text-white" />
@@ -447,7 +508,8 @@ export function PartyEntryModal({
                 {isEdit ? "Edit Ledger Entry" : party.partyName}
               </h3>
               <p className="text-[11px] text-white/85">
-                Current Balance: Gold {formatWeight(currentGold)} • Silver {formatWeight(currentSilver)}
+                Gold {formatWeight(currentGold)} • Silver {formatWeight(currentSilver)} • Amt{" "}
+                {formatIndianCurrency(currentAmount)}
               </p>
             </div>
           </div>
@@ -461,26 +523,42 @@ export function PartyEntryModal({
         </div>
 
         <form onSubmit={handleSubmit} className="p-5 space-y-4">
-          {/* Entry Type Tabs */}
-          <div className="grid grid-cols-3 gap-1.5 p-1 bg-slate-100 rounded-xl border border-slate-200">
+          {/* 4 Entry Type Tabs */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 bg-slate-100 rounded-xl border border-slate-200">
             <button
               type="button"
               onClick={() => {
                 setEntryType("amount_rate_cut");
+                setUseRateCut(true);
                 setIsWeightManuallyEdited(false);
               }}
-              className={`px-2.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              className={`px-2 py-2 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
                 entryType === "amount_rate_cut"
                   ? "bg-amber-600 text-white shadow-sm"
                   : "text-slate-600 hover:text-slate-900"
               }`}
             >
-              ₹ Give Amount (Rate Cut)
+              ₹ Give Amount
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setEntryType("amount_bill_add");
+                setUseRateCut(false);
+                setIsWeightManuallyEdited(false);
+              }}
+              className={`px-2 py-2 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                entryType === "amount_bill_add"
+                  ? "bg-sky-600 text-white shadow-sm"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              ₹ Amount Bill (+ Add)
             </button>
             <button
               type="button"
               onClick={() => setEntryType("metal_given")}
-              className={`px-2.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              className={`px-2 py-2 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
                 entryType === "metal_given"
                   ? "bg-slate-900 text-white shadow-sm"
                   : "text-slate-600 hover:text-slate-900"
@@ -491,7 +569,7 @@ export function PartyEntryModal({
             <button
               type="button"
               onClick={() => setEntryType("metal_added")}
-              className={`px-2.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              className={`px-2 py-2 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
                 entryType === "metal_added"
                   ? "bg-emerald-600 text-white shadow-sm"
                   : "text-slate-600 hover:text-slate-900"
@@ -501,42 +579,83 @@ export function PartyEntryModal({
             </button>
           </div>
 
-          {/* Metal Selection + Date */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label className="text-xs font-bold uppercase text-slate-700">
-                Select Metal (धातु चुनें) <span className="text-rose-500">*</span>
-              </Label>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMetalType("Gold");
-                    if (rateUnit === "per_1kg") setRateUnit("per_1g");
-                  }}
-                  className={`py-2 px-3 rounded-xl text-xs font-bold border transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
-                    metalType === "Gold"
-                      ? "bg-amber-100 border-amber-500 text-amber-950 shadow-xs ring-1 ring-amber-400"
-                      : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
-                  }`}
-                >
-                  <span>🪙</span>
-                  <span>Gold</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMetalType("Silver")}
-                  className={`py-2 px-3 rounded-xl text-xs font-bold border transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
-                    metalType === "Silver"
-                      ? "bg-slate-200 border-slate-600 text-slate-950 shadow-xs ring-1 ring-slate-500"
-                      : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
-                  }`}
-                >
-                  <span>🥈</span>
-                  <span>Silver</span>
-                </button>
-              </div>
+          {/* Optional Rate Cut Toggle when in Amount mode */}
+          {isAmountMode && (
+            <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-50 border border-slate-200">
+              <button
+                type="button"
+                onClick={() => {
+                  setUseRateCut(false);
+                  setRateCut("");
+                  setWeightGrams("");
+                }}
+                className={`py-1.5 px-2.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                  !useRateCut
+                    ? "bg-white text-slate-900 shadow-xs border border-slate-300"
+                    : "text-slate-500 hover:text-slate-800"
+                }`}
+              >
+                {entryType === "amount_bill_add"
+                  ? "Direct ₹ Bill (Add to ₹ Balance)"
+                  : "Direct ₹ Paid (Less ₹ Balance)"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setUseRateCut(true);
+                  setIsWeightManuallyEdited(false);
+                }}
+                className={`py-1.5 px-2.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                  useRateCut
+                    ? "bg-white text-amber-900 shadow-xs border border-amber-300"
+                    : "text-slate-500 hover:text-slate-800"
+                }`}
+              >
+                {entryType === "amount_bill_add"
+                  ? "With Rate Cut (Add Gold/Silver)"
+                  : "With Rate Cut (Less Gold/Silver)"}
+              </button>
             </div>
+          )}
+
+          {/* Metal Selection (only when affecting Gold/Silver) + Date */}
+          <div className={`grid grid-cols-1 ${affectsMetal ? "sm:grid-cols-2" : ""} gap-3`}>
+            {affectsMetal && (
+              <div className="space-y-1.5">
+                <Label className="text-xs font-bold uppercase text-slate-700">
+                  Select Metal (धातु चुनें) <span className="text-rose-500">*</span>
+                </Label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMetalType("Gold");
+                      if (rateUnit === "per_1kg") setRateUnit("per_1g");
+                    }}
+                    className={`py-2 px-3 rounded-xl text-xs font-bold border transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                      metalType === "Gold"
+                        ? "bg-amber-100 border-amber-500 text-amber-950 shadow-xs ring-1 ring-amber-400"
+                        : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
+                    }`}
+                  >
+                    <span>🪙</span>
+                    <span>Gold</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMetalType("Silver")}
+                    className={`py-2 px-3 rounded-xl text-xs font-bold border transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                      metalType === "Silver"
+                        ? "bg-slate-200 border-slate-600 text-slate-950 shadow-xs ring-1 ring-slate-500"
+                        : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
+                    }`}
+                  >
+                    <span>🥈</span>
+                    <span>Silver</span>
+                  </button>
+                </div>
+              </div>
+            )}
 
             <div className="space-y-1.5">
               <Label htmlFor="entryDate" className="text-xs font-bold uppercase text-slate-700">
@@ -556,13 +675,22 @@ export function PartyEntryModal({
             </div>
           </div>
 
-          {/* Conditional Inputs: Amount + Rate Cut OR Direct Metal Weight */}
-          {entryType === "amount_rate_cut" ? (
-            <div className="rounded-xl border border-amber-200 bg-amber-50/40 p-4 space-y-3">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {/* Conditional Inputs */}
+          {isAmountMode ? (
+            <div
+              className={`rounded-xl border p-4 space-y-3 ${
+                entryType === "amount_bill_add"
+                  ? "border-sky-200 bg-sky-50/40"
+                  : "border-amber-200 bg-amber-50/40"
+              }`}
+            >
+              <div className={`grid grid-cols-1 ${useRateCut ? "sm:grid-cols-2" : ""} gap-3`}>
                 <div className="space-y-1.5">
-                  <Label htmlFor="entryAmount" className="text-xs font-bold text-amber-950">
-                    Amount Given (₹) <span className="text-rose-500">*</span>
+                  <Label htmlFor="entryAmount" className="text-xs font-bold text-slate-900">
+                    {entryType === "amount_bill_add"
+                      ? "Bill Amount Taken (₹)"
+                      : "Amount Given (₹)"}{" "}
+                    <span className="text-rose-500">*</span>
                   </Label>
                   <Input
                     id="entryAmount"
@@ -574,93 +702,98 @@ export function PartyEntryModal({
                       setIsWeightManuallyEdited(false);
                       setAmount(e.target.value);
                     }}
-                    className="bg-white border-amber-300 font-mono font-bold text-slate-900"
+                    className="bg-white border-slate-300 font-mono font-bold text-slate-900 text-base"
                     autoFocus
                     required
                   />
                 </div>
 
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <Label htmlFor="entryRateCut" className="text-xs font-bold text-amber-950">
-                      Rate Cut (₹) <span className="text-rose-500">*</span>
-                    </Label>
-                    <div className="flex items-center gap-1">
-                      {(["per_1g", "per_10g", "per_1kg"] as RateUnit[]).map((u) => (
-                        <button
-                          key={u}
-                          type="button"
-                          onClick={() => {
-                            setIsWeightManuallyEdited(false);
-                            setRateUnit(u);
-                          }}
-                          className={`px-1.5 py-0.5 rounded text-[10px] font-bold transition-colors cursor-pointer ${
-                            rateUnit === u
-                              ? "bg-amber-600 text-white"
-                              : "bg-white text-slate-600 border border-slate-200 hover:bg-amber-50"
-                          }`}
-                        >
-                          {u === "per_1g" ? "1g" : u === "per_10g" ? "10g" : "1kg"}
-                        </button>
-                      ))}
+                {useRateCut && (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <Label htmlFor="entryRateCut" className="text-xs font-bold text-slate-900">
+                        Rate Cut (₹) <span className="text-rose-500">*</span>
+                      </Label>
+                      <div className="flex items-center gap-1">
+                        {(["per_1g", "per_10g", "per_1kg"] as RateUnit[]).map((u) => (
+                          <button
+                            key={u}
+                            type="button"
+                            onClick={() => {
+                              setIsWeightManuallyEdited(false);
+                              setRateUnit(u);
+                            }}
+                            className={`px-1.5 py-0.5 rounded text-[10px] font-bold transition-colors cursor-pointer ${
+                              rateUnit === u
+                                ? "bg-amber-600 text-white"
+                                : "bg-white text-slate-600 border border-slate-200 hover:bg-amber-50"
+                            }`}
+                          >
+                            {u === "per_1g" ? "1g" : u === "per_10g" ? "10g" : "1kg"}
+                          </button>
+                        ))}
+                      </div>
                     </div>
+                    <Input
+                      id="entryRateCut"
+                      type="number"
+                      step="0.01"
+                      placeholder={
+                        rateUnit === "per_10g"
+                          ? "e.g. 80000"
+                          : rateUnit === "per_1kg"
+                          ? "e.g. 95000"
+                          : metalType === "Gold"
+                          ? "e.g. 8000"
+                          : "e.g. 95"
+                      }
+                      value={rateCut}
+                      onChange={(e) => {
+                        setIsWeightManuallyEdited(false);
+                        setRateCut(e.target.value);
+                      }}
+                      className="bg-white border-amber-300 font-mono font-bold text-slate-900"
+                      required
+                    />
                   </div>
-                  <Input
-                    id="entryRateCut"
-                    type="number"
-                    step="0.01"
-                    placeholder={
-                      rateUnit === "per_10g"
-                        ? "e.g. 80000"
-                        : rateUnit === "per_1kg"
-                        ? "e.g. 95000"
-                        : metalType === "Gold"
-                        ? "e.g. 8000"
-                        : "e.g. 95"
-                    }
-                    value={rateCut}
-                    onChange={(e) => {
-                      setIsWeightManuallyEdited(false);
-                      setRateCut(e.target.value);
-                    }}
-                    className="bg-white border-amber-300 font-mono font-bold text-slate-900"
-                    required
-                  />
-                </div>
+                )}
               </div>
 
-              <div className="space-y-1.5 pt-1">
-                <div className="flex items-center justify-between">
-                  <Label htmlFor="adjustedWeight" className="text-xs font-bold text-amber-950">
-                    Cut {metalType} Weight (Adjusted Final Weight in Grams)
-                  </Label>
-                  {isWeightManuallyEdited && (
-                    <button
-                      type="button"
-                      onClick={() => setIsWeightManuallyEdited(false)}
-                      className="text-[10px] font-bold text-amber-700 underline cursor-pointer"
-                    >
-                      Auto-calculate
-                    </button>
-                  )}
+              {useRateCut && (
+                <div className="space-y-1.5 pt-1">
+                  <div className="flex items-center justify-between">
+                    <Label htmlFor="adjustedWeight" className="text-xs font-bold text-slate-900">
+                      Adjusted {metalType} Weight (in Grams)
+                    </Label>
+                    {isWeightManuallyEdited && (
+                      <button
+                        type="button"
+                        onClick={() => setIsWeightManuallyEdited(false)}
+                        className="text-[10px] font-bold text-amber-700 underline cursor-pointer"
+                      >
+                        Auto-calculate
+                      </button>
+                    )}
+                  </div>
+                  <Input
+                    id="adjustedWeight"
+                    type="number"
+                    step="0.001"
+                    placeholder="0.000"
+                    value={weightGrams}
+                    onChange={(e) => {
+                      setIsWeightManuallyEdited(true);
+                      setWeightGrams(e.target.value);
+                    }}
+                    className="bg-white border-amber-400 font-mono font-black text-amber-950 text-base"
+                    required
+                  />
+                  <p className="text-[11px] text-slate-600">
+                    Formula: Amount ÷ Rate ({formatRateUnitLabel(rateUnit)}) = {weightGrams || "0.000"} g{" "}
+                    {isAddingOperation ? "added to" : "deducted from"} {metalType} balance.
+                  </p>
                 </div>
-                <Input
-                  id="adjustedWeight"
-                  type="number"
-                  step="0.001"
-                  placeholder="0.000"
-                  value={weightGrams}
-                  onChange={(e) => {
-                    setIsWeightManuallyEdited(true);
-                    setWeightGrams(e.target.value);
-                  }}
-                  className="bg-white border-amber-400 font-mono font-black text-amber-950 text-base"
-                  required
-                />
-                <p className="text-[11px] text-amber-800">
-                  Formula: Amount ÷ Rate ({formatRateUnitLabel(rateUnit)}) = {weightGrams || "0.000"} g deducted from {metalType} balance.
-                </p>
-              </div>
+              )}
             </div>
           ) : (
             <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-2">
@@ -688,29 +821,38 @@ export function PartyEntryModal({
           <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
             <div className="space-y-0.5">
               <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
-                {metalType} Balance Adjustment Preview
+                {affectsMetal
+                  ? `${metalType} Balance Adjustment Preview`
+                  : "₹ Amount Balance Adjustment Preview"}
               </span>
               <span className="text-slate-700 font-medium">
-                {formatWeight(baseBalanceForPreview)}{" "}
-                <span className={entryType === "metal_added" ? "text-emerald-700 font-bold" : "text-rose-600 font-bold"}>
-                  {entryType === "metal_added" ? "+" : "-"} {formatWeight(enteredWeight)}
+                {affectsMetal
+                  ? formatWeight(baseBalanceForPreview)
+                  : formatIndianCurrency(baseBalanceForPreview)}{" "}
+                <span className={isAddingOperation ? "text-emerald-700 font-bold" : "text-rose-600 font-bold"}>
+                  {isAddingOperation ? "+" : "-"}{" "}
+                  {affectsMetal ? formatWeight(enteredDelta) : formatIndianCurrency(enteredDelta)}
                 </span>
               </span>
             </div>
             <div className="text-left sm:text-right">
               <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
-                Remaining {metalType} Balance
+                {affectsMetal ? `Remaining ${metalType} Balance` : "Remaining ₹ Amount Balance"}
               </span>
               <span
                 className={`text-base font-black font-mono ${
                   projectedBalance < 0
                     ? "text-rose-600"
+                    : !affectsMetal
+                    ? "text-sky-900"
                     : metalType === "Gold"
                     ? "text-amber-800"
                     : "text-slate-900"
                 }`}
               >
-                {formatWeight(projectedBalance)}
+                {affectsMetal
+                  ? formatWeight(projectedBalance)
+                  : formatIndianCurrency(projectedBalance)}
               </span>
             </div>
           </div>
@@ -721,7 +863,7 @@ export function PartyEntryModal({
             </Label>
             <Input
               id="entryRemarks"
-              placeholder="e.g. Cash paid for 10g gold rate cut / Fine bar given"
+              placeholder="e.g. Bill #104 taken / Cash paid for rate cut / Fine bar given"
               value={remarks}
               onChange={(e) => setRemarks(e.target.value)}
             />
@@ -744,8 +886,12 @@ export function PartyEntryModal({
                   ? "Updating..."
                   : isEdit
                   ? "Update Entry"
+                  : entryType === "amount_bill_add"
+                  ? "Save & Add Amount Bill"
                   : entryType === "amount_rate_cut"
-                  ? "Save & Adjust Balance"
+                  ? useRateCut
+                    ? "Save & Adjust Balance"
+                    : "Save & Less Amount"
                   : entryType === "metal_given"
                   ? "Save & Less Metal"
                   : "Save & Add Taken Metal"}

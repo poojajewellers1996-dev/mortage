@@ -10,20 +10,72 @@ const partySchema = z.object({
   partyName: z.string().min(1, 'Party name is required').max(255),
   mobileNumber: z.string().max(30).optional().nullable(),
   notes: z.string().optional().nullable(),
-  openingGoldWeight: z.union([z.number(), z.string()]).transform(v => Number(v) || 0),
-  openingSilverWeight: z.union([z.number(), z.string()]).transform(v => Number(v) || 0),
+  openingGoldWeight: z.union([z.number(), z.string()]).optional().default(0).transform(v => Number(v) || 0),
+  openingSilverWeight: z.union([z.number(), z.string()]).optional().default(0).transform(v => Number(v) || 0),
+  openingAmountBalance: z.union([z.number(), z.string()]).optional().default(0).transform(v => Number(v) || 0),
 });
 
 const entrySchema = z.object({
   entryDate: z.string().default(() => new Date().toISOString().split('T')[0]),
-  entryType: z.enum(['amount_rate_cut', 'metal_given', 'metal_added']),
-  metalType: z.enum(['Gold', 'Silver']),
+  entryType: z.enum(['amount_rate_cut', 'amount_bill_add', 'metal_given', 'metal_added']),
+  metalType: z.enum(['Gold', 'Silver', 'Amount']).default('Gold'),
   amount: z.union([z.number(), z.string()]).optional().default(0).transform(v => Number(v) || 0),
   rateCut: z.union([z.number(), z.string()]).optional().default(0).transform(v => Number(v) || 0),
   rateUnit: z.enum(['per_1g', 'per_10g', 'per_1kg']).optional().default('per_1g'),
   weightGrams: z.union([z.number(), z.string()]).optional().default(0).transform(v => Number(v) || 0),
   remarks: z.string().optional().nullable(),
 });
+
+function resolveEntryValues(data: z.infer<typeof entrySchema>) {
+  if (data.entryType === 'amount_rate_cut' || data.entryType === 'amount_bill_add') {
+    if (data.amount <= 0) {
+      return { error: 'Amount must be greater than zero' };
+    }
+    const hasRateOrWeight = data.rateCut > 0 || data.weightGrams > 0;
+    if (hasRateOrWeight) {
+      const targetMetal = data.metalType === 'Silver' ? 'Silver' : 'Gold';
+      const finalWeight =
+        data.weightGrams > 0
+          ? data.weightGrams
+          : computeWeightFromRateCut(data.amount, data.rateCut, data.rateUnit);
+      if (finalWeight <= 0) {
+        return { error: 'Adjusted metal weight must be greater than zero' };
+      }
+      return {
+        values: {
+          metalType: targetMetal,
+          amount: data.amount.toFixed(2),
+          rateCut: data.rateCut.toFixed(2),
+          rateUnit: data.rateUnit,
+          weightGrams: finalWeight.toFixed(3),
+        },
+      };
+    }
+    // Pure ₹ Amount (no rate cut -> updates currentAmountBalance)
+    return {
+      values: {
+        metalType: 'Amount',
+        amount: data.amount.toFixed(2),
+        rateCut: '0.00',
+        rateUnit: data.rateUnit,
+        weightGrams: '0.000',
+      },
+    };
+  }
+
+  if (data.weightGrams <= 0) {
+    return { error: 'Metal weight must be greater than zero' };
+  }
+  return {
+    values: {
+      metalType: data.metalType === 'Silver' ? 'Silver' : 'Gold',
+      amount: '0.00',
+      rateCut: '0.00',
+      rateUnit: data.rateUnit,
+      weightGrams: data.weightGrams.toFixed(3),
+    },
+  };
+}
 
 function computeWeightFromRateCut(
   amount: number,
@@ -54,19 +106,39 @@ async function recalculatePartyBalances(tx: any, partyId: string) {
 
   let runningGold = parseFloat(String(party.openingGoldWeight || 0)) || 0;
   let runningSilver = parseFloat(String(party.openingSilverWeight || 0)) || 0;
+  let runningAmount = parseFloat(String(party.openingAmountBalance || 0)) || 0;
 
   const entriesWithBalance = entries.map((e: any) => {
     const wt = parseFloat(String(e.weightGrams || 0)) || 0;
-    const isAdd = e.entryType === 'metal_added';
-    if (e.metalType === 'Silver') {
-      runningSilver = isAdd ? runningSilver + wt : runningSilver - wt;
-    } else {
-      runningGold = isAdd ? runningGold + wt : runningGold - wt;
+    const amt = parseFloat(String(e.amount || 0)) || 0;
+
+    if (e.entryType === 'metal_added') {
+      if (e.metalType === 'Silver') runningSilver += wt;
+      else runningGold += wt;
+    } else if (e.entryType === 'metal_given') {
+      if (e.metalType === 'Silver') runningSilver -= wt;
+      else runningGold -= wt;
+    } else if (e.entryType === 'amount_rate_cut') {
+      if (wt > 0) {
+        if (e.metalType === 'Silver') runningSilver -= wt;
+        else runningGold -= wt;
+      } else {
+        runningAmount -= amt;
+      }
+    } else if (e.entryType === 'amount_bill_add') {
+      if (wt > 0) {
+        if (e.metalType === 'Silver') runningSilver += wt;
+        else runningGold += wt;
+      } else {
+        runningAmount += amt;
+      }
     }
+
     return {
       ...e,
       balanceAfterGold: runningGold.toFixed(3),
       balanceAfterSilver: runningSilver.toFixed(3),
+      balanceAfterAmount: runningAmount.toFixed(2),
     };
   });
 
@@ -75,6 +147,7 @@ async function recalculatePartyBalances(tx: any, partyId: string) {
     .set({
       currentGoldWeight: runningGold.toFixed(3),
       currentSilverWeight: runningSilver.toFixed(3),
+      currentAmountBalance: runningAmount.toFixed(2),
       updatedAt: new Date(),
     })
     .where(eq(partyLedgers.id, partyId))
@@ -132,6 +205,7 @@ export async function partyLedgerRoutes(fastify: FastifyInstance) {
       let totalOpeningSilver = 0;
       let totalCurrentGold = 0;
       let totalCurrentSilver = 0;
+      let totalCurrentAmount = 0;
       let totalAmountGiven = 0;
 
       const enriched = parties.map(p => {
@@ -140,6 +214,7 @@ export async function partyLedgerRoutes(fastify: FastifyInstance) {
         totalOpeningSilver += parseFloat(String(p.openingSilverWeight || 0)) || 0;
         totalCurrentGold += parseFloat(String(p.currentGoldWeight || 0)) || 0;
         totalCurrentSilver += parseFloat(String(p.currentSilverWeight || 0)) || 0;
+        totalCurrentAmount += parseFloat(String(p.currentAmountBalance || 0)) || 0;
         totalAmountGiven += st.totalAmountGiven;
 
         return {
@@ -158,6 +233,7 @@ export async function partyLedgerRoutes(fastify: FastifyInstance) {
           totalOpeningSilver: totalOpeningSilver.toFixed(3),
           totalCurrentGold: totalCurrentGold.toFixed(3),
           totalCurrentSilver: totalCurrentSilver.toFixed(3),
+          totalCurrentAmount: totalCurrentAmount.toFixed(2),
           totalAmountGiven: totalAmountGiven.toFixed(2),
         },
       });
@@ -203,6 +279,7 @@ export async function partyLedgerRoutes(fastify: FastifyInstance) {
     try {
       const openingGold = Number(data.openingGoldWeight || 0).toFixed(3);
       const openingSilver = Number(data.openingSilverWeight || 0).toFixed(3);
+      const openingAmount = Number(data.openingAmountBalance || 0).toFixed(2);
       const user = (request as any).user;
 
       const [created] = await db
@@ -213,8 +290,10 @@ export async function partyLedgerRoutes(fastify: FastifyInstance) {
           notes: data.notes ? data.notes.trim() : null,
           openingGoldWeight: openingGold,
           openingSilverWeight: openingSilver,
+          openingAmountBalance: openingAmount,
           currentGoldWeight: openingGold,
           currentSilverWeight: openingSilver,
+          currentAmountBalance: openingAmount,
           createdBy: user?.id || null,
         })
         .returning();
@@ -224,7 +303,7 @@ export async function partyLedgerRoutes(fastify: FastifyInstance) {
         action: 'CREATE_PARTY_LEDGER',
         entityName: 'party_ledgers',
         entityId: created.id,
-        details: { partyName: created.partyName, openingGold, openingSilver },
+        details: { partyName: created.partyName, openingGold, openingSilver, openingAmount },
         ipAddress: request.ip,
       });
 
@@ -267,6 +346,7 @@ export async function partyLedgerRoutes(fastify: FastifyInstance) {
             notes: data.notes ? data.notes.trim() : null,
             openingGoldWeight: Number(data.openingGoldWeight || 0).toFixed(3),
             openingSilverWeight: Number(data.openingSilverWeight || 0).toFixed(3),
+            openingAmountBalance: Number(data.openingAmountBalance || 0).toFixed(2),
             updatedAt: new Date(),
           })
           .where(eq(partyLedgers.id, id));
@@ -326,7 +406,7 @@ export async function partyLedgerRoutes(fastify: FastifyInstance) {
     }
   });
 
-  // POST /api/party-ledger/:id/entries - Add Rate Cut (Give Amount), Give Metal (Less), or Add Metal (+)
+  // POST /api/party-ledger/:id/entries - Add Rate Cut, Amount Bill (+ Add), Metal Given, or Metal Taken
   fastify.post('/:id/entries', async (request, reply) => {
     const { id } = request.params as { id: string };
     const parse = entrySchema.safeParse(request.body);
@@ -338,26 +418,9 @@ export async function partyLedgerRoutes(fastify: FastifyInstance) {
     }
 
     const data = parse.data;
-
-    let finalWeight = data.weightGrams;
-    if (data.entryType === 'amount_rate_cut') {
-      if (data.amount <= 0) {
-        return reply.status(400).send({ success: false, error: 'Amount given must be greater than zero' });
-      }
-      if (data.rateCut <= 0 && finalWeight <= 0) {
-        return reply.status(400).send({ success: false, error: 'Rate cut must be greater than zero' });
-      }
-      if (finalWeight <= 0) {
-        finalWeight = computeWeightFromRateCut(data.amount, data.rateCut, data.rateUnit);
-      }
-    } else {
-      if (finalWeight <= 0) {
-        return reply.status(400).send({ success: false, error: 'Metal weight must be greater than zero' });
-      }
-    }
-
-    if (finalWeight <= 0) {
-      return reply.status(400).send({ success: false, error: 'Adjusted weight must be greater than zero' });
+    const resolved = resolveEntryValues(data);
+    if ('error' in resolved) {
+      return reply.status(400).send({ success: false, error: resolved.error });
     }
 
     try {
@@ -377,11 +440,7 @@ export async function partyLedgerRoutes(fastify: FastifyInstance) {
             partyId: id,
             entryDate: data.entryDate,
             entryType: data.entryType,
-            metalType: data.metalType,
-            amount: data.entryType === 'amount_rate_cut' ? data.amount.toFixed(2) : '0.00',
-            rateCut: data.entryType === 'amount_rate_cut' ? data.rateCut.toFixed(2) : '0.00',
-            rateUnit: data.rateUnit,
-            weightGrams: finalWeight.toFixed(3),
+            ...resolved.values,
             remarks: data.remarks ? data.remarks.trim() : null,
             createdBy: user?.id || null,
           })
@@ -399,10 +458,7 @@ export async function partyLedgerRoutes(fastify: FastifyInstance) {
         details: {
           partyId: id,
           entryType: data.entryType,
-          metalType: data.metalType,
-          amount: data.amount,
-          rateCut: data.rateCut,
-          weightGrams: finalWeight,
+          ...resolved.values,
         },
         ipAddress: request.ip,
       });
@@ -434,16 +490,9 @@ export async function partyLedgerRoutes(fastify: FastifyInstance) {
     }
 
     const data = parse.data;
-    let finalWeight = data.weightGrams;
-    if (data.entryType === 'amount_rate_cut') {
-      if (data.amount <= 0 || (data.rateCut <= 0 && finalWeight <= 0)) {
-        return reply.status(400).send({ success: false, error: 'Valid amount and rate cut are required' });
-      }
-      if (finalWeight <= 0) {
-        finalWeight = computeWeightFromRateCut(data.amount, data.rateCut, data.rateUnit);
-      }
-    } else if (finalWeight <= 0) {
-      return reply.status(400).send({ success: false, error: 'Metal weight must be greater than zero' });
+    const resolved = resolveEntryValues(data);
+    if ('error' in resolved) {
+      return reply.status(400).send({ success: false, error: resolved.error });
     }
 
     try {
@@ -464,11 +513,7 @@ export async function partyLedgerRoutes(fastify: FastifyInstance) {
           .set({
             entryDate: data.entryDate,
             entryType: data.entryType,
-            metalType: data.metalType,
-            amount: data.entryType === 'amount_rate_cut' ? data.amount.toFixed(2) : '0.00',
-            rateCut: data.entryType === 'amount_rate_cut' ? data.rateCut.toFixed(2) : '0.00',
-            rateUnit: data.rateUnit,
-            weightGrams: finalWeight.toFixed(3),
+            ...resolved.values,
             remarks: data.remarks ? data.remarks.trim() : null,
           })
           .where(eq(partyLedgerEntries.id, entryId));

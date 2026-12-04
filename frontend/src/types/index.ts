@@ -211,14 +211,15 @@ export interface PartyLedgerEntry {
   id: string;
   partyId: string;
   entryDate: string;
-  entryType: "amount_rate_cut" | "metal_given" | "metal_added";
-  metalType: "Gold" | "Silver";
+  entryType: "amount_rate_cut" | "amount_bill_add" | "metal_given" | "metal_added";
+  metalType: "Gold" | "Silver" | "Amount";
   amount: string | number;
   rateCut: string | number;
   rateUnit: "per_1g" | "per_10g" | "per_1kg";
   weightGrams: string | number;
   balanceAfterGold?: string;
   balanceAfterSilver?: string;
+  balanceAfterAmount?: string;
   remarks?: string | null;
   createdAt: string;
 }
@@ -230,8 +231,10 @@ export interface PartyLedger {
   notes?: string | null;
   openingGoldWeight: string | number;
   openingSilverWeight: string | number;
+  openingAmountBalance?: string | number;
   currentGoldWeight: string | number;
   currentSilverWeight: string | number;
+  currentAmountBalance?: string | number;
   entriesCount?: number;
   totalAmountGiven?: string;
   entries?: PartyLedgerEntry[];

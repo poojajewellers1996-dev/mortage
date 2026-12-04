@@ -33,8 +33,8 @@ import {
   Printer,
 } from "lucide-react";
 
-type SortBy = "updatedAt" | "partyName" | "goldBalance" | "silverBalance";
-type EntryMode = "amount_rate_cut" | "metal_given" | "metal_added";
+type SortBy = "updatedAt" | "partyName" | "goldBalance" | "silverBalance" | "amountBalance";
+type EntryMode = "amount_rate_cut" | "amount_bill_add" | "metal_given" | "metal_added";
 
 function PartyLedgerPageInner() {
   const [parties, setParties] = useState<PartyLedger[]>([]);
@@ -110,19 +110,19 @@ function PartyLedgerPageInner() {
   const liveSummary = useMemo(() => {
     let totalCurrentGold = 0;
     let totalCurrentSilver = 0;
-    let totalAmountGiven = 0;
+    let totalCurrentAmount = 0;
 
     for (const p of parties) {
       totalCurrentGold += parseFloat(String(p.currentGoldWeight || 0)) || 0;
       totalCurrentSilver += parseFloat(String(p.currentSilverWeight || 0)) || 0;
-      totalAmountGiven += parseFloat(String(p.totalAmountGiven || 0)) || 0;
+      totalCurrentAmount += parseFloat(String(p.currentAmountBalance || 0)) || 0;
     }
 
     return {
       totalParties: parties.length,
       totalCurrentGold: totalCurrentGold.toFixed(3),
       totalCurrentSilver: totalCurrentSilver.toFixed(3),
-      totalAmountGiven: totalAmountGiven.toFixed(2),
+      totalCurrentAmount: totalCurrentAmount.toFixed(2),
     };
   }, [parties]);
 
@@ -151,6 +151,12 @@ function PartyLedgerPageInner() {
         return (
           (parseFloat(String(b.currentSilverWeight || 0)) || 0) -
           (parseFloat(String(a.currentSilverWeight || 0)) || 0)
+        );
+      }
+      if (sortBy === "amountBalance") {
+        return (
+          (parseFloat(String(b.currentAmountBalance || 0)) || 0) -
+          (parseFloat(String(a.currentAmountBalance || 0)) || 0)
         );
       }
       return (
@@ -189,6 +195,7 @@ function PartyLedgerPageInner() {
   if (selectedParty) {
     const curGold = parseFloat(String(selectedParty.currentGoldWeight || 0)) || 0;
     const curSilver = parseFloat(String(selectedParty.currentSilverWeight || 0)) || 0;
+    const curAmount = parseFloat(String(selectedParty.currentAmountBalance || 0)) || 0;
 
     return (
       <div className="space-y-6 pb-12">
@@ -266,23 +273,19 @@ function PartyLedgerPageInner() {
           </div>
         </div>
 
-        {/* 4 Balance Cards */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          <Card className="rounded-2xl border-slate-200 bg-white p-4 shadow-xs">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
-              Opening Gold
-            </span>
-            <p className="text-xl font-bold font-mono text-slate-800 mt-1">
-              {formatWeight(selectedParty.openingGoldWeight)}
-            </p>
-          </Card>
-
+        {/* Balance Cards (Opening + Current Gold, Silver, Amount) */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <Card className="rounded-2xl border-amber-300 bg-gradient-to-br from-amber-500/10 via-amber-50 to-amber-100/60 p-4 shadow-sm">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-amber-900 block">
-              🪙 Current Gold Balance
-            </span>
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-amber-900">
+                🪙 Current Gold Balance
+              </span>
+              <span className="text-[10px] font-mono text-amber-800">
+                Opening: {formatWeight(selectedParty.openingGoldWeight)}
+              </span>
+            </div>
             <p
-              className={`text-2xl font-black font-mono mt-1 ${
+              className={`text-2xl font-black font-mono mt-1.5 ${
                 curGold < 0 ? "text-rose-600" : "text-amber-950"
               }`}
             >
@@ -290,38 +293,52 @@ function PartyLedgerPageInner() {
             </p>
           </Card>
 
-          <Card className="rounded-2xl border-slate-200 bg-white p-4 shadow-xs">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
-              Opening Silver
-            </span>
-            <p className="text-xl font-bold font-mono text-slate-800 mt-1">
-              {formatWeight(selectedParty.openingSilverWeight)}
-            </p>
-          </Card>
-
           <Card className="rounded-2xl border-slate-300 bg-gradient-to-br from-slate-100 to-slate-200/70 p-4 shadow-sm">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-700 block">
-              🥈 Current Silver Balance
-            </span>
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-700">
+                🥈 Current Silver Balance
+              </span>
+              <span className="text-[10px] font-mono text-slate-600">
+                Opening: {formatWeight(selectedParty.openingSilverWeight)}
+              </span>
+            </div>
             <p
-              className={`text-2xl font-black font-mono mt-1 ${
+              className={`text-2xl font-black font-mono mt-1.5 ${
                 curSilver < 0 ? "text-rose-600" : "text-slate-950"
               }`}
             >
               {formatWeight(curSilver)}
             </p>
           </Card>
+
+          <Card className="rounded-2xl border-sky-200 bg-gradient-to-br from-sky-50 to-indigo-50/70 p-4 shadow-sm">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-sky-900">
+                ₹ Current Amount Balance
+              </span>
+              <span className="text-[10px] font-mono text-sky-700">
+                Opening: {formatIndianCurrency(selectedParty.openingAmountBalance || 0)}
+              </span>
+            </div>
+            <p
+              className={`text-2xl font-black font-mono mt-1.5 ${
+                curAmount < 0 ? "text-rose-600" : "text-sky-950"
+              }`}
+            >
+              {formatIndianCurrency(curAmount)}
+            </p>
+          </Card>
         </div>
 
-        {/* Transaction Entry Bar (Given / Taken / Rate Cut) */}
+        {/* Transaction Entry Bar (Given / Taken / Rate Cut / Amount Bill) */}
         <Card className="rounded-2xl border-slate-200/90 shadow-sm no-print">
-          <CardContent className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <CardContent className="p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div>
               <h3 className="text-sm font-bold text-slate-900">
                 Record Entry for {selectedParty.partyName}
               </h3>
               <p className="text-xs text-slate-500">
-                Choose whether you gave amount (rate cut), gave metal (less), or took metal (+ add)
+                Choose whether you gave amount, took an amount bill (+ add), gave metal, or took metal
               </p>
             </div>
 
@@ -340,6 +357,22 @@ function PartyLedgerPageInner() {
               >
                 <IndianRupee className="h-3.5 w-3.5" />
                 <span>Give Amount (Rate Cut)</span>
+              </Button>
+
+              <Button
+                type="button"
+                size="sm"
+                onClick={() =>
+                  setEntryModalState({
+                    isOpen: true,
+                    mode: "amount_bill_add",
+                    editingEntry: null,
+                  })
+                }
+                className="bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs gap-1.5 shadow-sm"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>Amount Bill (+ Add)</span>
               </Button>
 
               <Button
@@ -407,11 +440,11 @@ function PartyLedgerPageInner() {
                   <thead className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold uppercase text-slate-600">
                     <tr>
                       <th className="py-3 px-4">Date</th>
-                      <th className="py-3 px-3">Given / Taken / Rate Cut</th>
-                      <th className="py-3 px-3 text-center">Metal</th>
-                      <th className="py-3 px-3 text-right">Amount Given</th>
+                      <th className="py-3 px-3">Given / Taken / Bill</th>
+                      <th className="py-3 px-3 text-center">Metal / Type</th>
+                      <th className="py-3 px-3 text-right">Amount (₹)</th>
                       <th className="py-3 px-3 text-right">Rate Cut</th>
-                      <th className="py-3 px-3 text-right">Weight Adj.</th>
+                      <th className="py-3 px-3 text-right">Balance Adj.</th>
                       <th className="py-3 px-3 text-right">Remaining Bal.</th>
                       <th className="py-3 px-3">Remarks</th>
                       <th className="py-3 px-4 text-center no-print">Edit / Del</th>
@@ -419,16 +452,26 @@ function PartyLedgerPageInner() {
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {selectedEntries.map((entry) => {
-                      const isAdd = entry.entryType === "metal_added";
+                      const wt = parseFloat(String(entry.weightGrams || 0)) || 0;
+                      const isDirectAmount =
+                        (entry.entryType === "amount_rate_cut" || entry.entryType === "amount_bill_add") &&
+                        (entry.metalType === "Amount" || wt === 0);
+                      const isAdd =
+                        entry.entryType === "metal_added" || entry.entryType === "amount_bill_add";
+
                       return (
                         <tr key={entry.id} className="hover:bg-slate-50/80 transition-colors">
                           <td className="py-3 px-4 font-mono text-slate-700 whitespace-nowrap">
                             {entry.entryDate}
                           </td>
                           <td className="py-3 px-3 whitespace-nowrap">
-                            {entry.entryType === "amount_rate_cut" ? (
+                            {entry.entryType === "amount_bill_add" ? (
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-sky-900">
+                                {isDirectAmount ? "Amount Bill (+ ₹)" : "Amount Bill + Rate Cut"}
+                              </span>
+                            ) : entry.entryType === "amount_rate_cut" ? (
                               <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900">
-                                Amount + Rate Cut
+                                {isDirectAmount ? "Direct ₹ Paid (Less)" : "Amount + Rate Cut"}
                               </span>
                             ) : entry.entryType === "metal_given" ? (
                               <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 text-slate-900">
@@ -441,7 +484,14 @@ function PartyLedgerPageInner() {
                             )}
                           </td>
                           <td className="py-3 px-3 text-center">
-                            {entry.metalType === "Silver" ? (
+                            {isDirectAmount ? (
+                              <Badge
+                                variant="outline"
+                                className="bg-sky-50 text-sky-900 border-sky-300 text-[10px]"
+                              >
+                                ₹ Amount
+                              </Badge>
+                            ) : entry.metalType === "Silver" ? (
                               <Badge
                                 variant="outline"
                                 className="bg-slate-100 text-slate-800 border-slate-300 text-[10px]"
@@ -458,12 +508,15 @@ function PartyLedgerPageInner() {
                             )}
                           </td>
                           <td className="py-3 px-3 text-right font-mono font-semibold text-slate-900 whitespace-nowrap">
-                            {entry.entryType === "amount_rate_cut"
+                            {entry.entryType === "amount_rate_cut" ||
+                            entry.entryType === "amount_bill_add"
                               ? formatIndianCurrency(entry.amount)
                               : "—"}
                           </td>
                           <td className="py-3 px-3 text-right font-mono text-slate-600 whitespace-nowrap">
-                            {entry.entryType === "amount_rate_cut"
+                            {!isDirectAmount &&
+                            (entry.entryType === "amount_rate_cut" ||
+                              entry.entryType === "amount_bill_add")
                               ? `${formatIndianCurrency(entry.rateCut)} ${formatRateUnitLabel(entry.rateUnit)}`
                               : "—"}
                           </td>
@@ -472,10 +525,15 @@ function PartyLedgerPageInner() {
                               isAdd ? "text-emerald-700" : "text-rose-600"
                             }`}
                           >
-                            {isAdd ? "+" : "-"} {formatWeight(entry.weightGrams)}
+                            {isAdd ? "+" : "-"}{" "}
+                            {isDirectAmount
+                              ? formatIndianCurrency(entry.amount)
+                              : formatWeight(entry.weightGrams)}
                           </td>
                           <td className="py-3 px-3 text-right font-mono font-bold text-slate-900 whitespace-nowrap">
-                            {entry.metalType === "Silver"
+                            {isDirectAmount
+                              ? formatIndianCurrency(entry.balanceAfterAmount ?? 0)
+                              : entry.metalType === "Silver"
                               ? `Ag: ${formatWeight(entry.balanceAfterSilver ?? 0)}`
                               : `Au: ${formatWeight(entry.balanceAfterGold ?? 0)}`}
                           </td>
@@ -660,20 +718,20 @@ function PartyLedgerPageInner() {
           </span>
         </Card>
 
-        <Card className="rounded-2xl border-emerald-200 bg-emerald-50/40 shadow-sm p-4">
+        <Card className="rounded-2xl border-sky-200 bg-sky-50/40 shadow-sm p-4">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-emerald-800 uppercase tracking-wider">
-              Amount Given (Rate Cut)
+            <span className="text-[11px] font-bold text-sky-900 uppercase tracking-wider">
+              ₹ Current Amount Balance
             </span>
-            <div className="p-2 rounded-xl bg-emerald-100 text-emerald-800">
+            <div className="p-2 rounded-xl bg-sky-100 text-sky-800">
               <IndianRupee className="h-4 w-4" />
             </div>
           </div>
-          <p className="text-xl sm:text-2xl font-black text-emerald-950 mt-2">
-            {formatIndianCurrency(liveSummary.totalAmountGiven)}
+          <p className="text-xl sm:text-2xl font-black text-sky-950 font-mono mt-2">
+            {formatIndianCurrency(liveSummary.totalCurrentAmount)}
           </p>
-          <span className="text-[10px] text-emerald-700 font-medium">
-            Total cash paid for metal rate cuts
+          <span className="text-[10px] text-sky-700 font-medium">
+            Remaining ₹ Bill balance across parties
           </span>
         </Card>
       </div>
@@ -702,6 +760,7 @@ function PartyLedgerPageInner() {
               <option value="partyName">Party Name (A–Z)</option>
               <option value="goldBalance">Gold Balance (High–Low)</option>
               <option value="silverBalance">Silver Balance (High–Low)</option>
+              <option value="amountBalance">₹ Amount Balance (High–Low)</option>
             </select>
           </div>
         </CardContent>
@@ -719,7 +778,7 @@ function PartyLedgerPageInner() {
                   <th className="px-4 py-3.5 text-right">Opening Silver</th>
                   <th className="px-4 py-3.5 text-right">Current Gold Bal.</th>
                   <th className="px-4 py-3.5 text-right">Current Silver Bal.</th>
-                  <th className="px-4 py-3.5 text-right">Amt Given (₹)</th>
+                  <th className="px-4 py-3.5 text-right">Current Amt Bal. (₹)</th>
                   <th className="px-4 py-3.5 text-right w-12"></th>
                 </tr>
               </thead>
@@ -765,6 +824,7 @@ function PartyLedgerPageInner() {
                   filteredAndSortedParties.map((p) => {
                     const curGold = parseFloat(String(p.currentGoldWeight || 0)) || 0;
                     const curSilver = parseFloat(String(p.currentSilverWeight || 0)) || 0;
+                    const curAmt = parseFloat(String(p.currentAmountBalance || 0)) || 0;
 
                     return (
                       <tr
@@ -819,8 +879,18 @@ function PartyLedgerPageInner() {
                           </span>
                         </td>
 
-                        <td className="px-4 py-3.5 text-right font-mono text-xs font-bold text-emerald-800">
-                          {formatIndianCurrency(p.totalAmountGiven || 0)}
+                        <td className="px-4 py-3.5 text-right font-mono">
+                          <span
+                            className={`inline-flex items-center px-2.5 py-0.5 rounded-lg text-xs font-black ${
+                              curAmt < 0
+                                ? "bg-rose-100 text-rose-700"
+                                : curAmt === 0
+                                ? "bg-emerald-50 text-emerald-700"
+                                : "bg-sky-100 text-sky-900"
+                            }`}
+                          >
+                            {formatIndianCurrency(curAmt)}
+                          </span>
                         </td>
 
                         <td className="px-4 py-3.5 text-right text-slate-400 group-hover:text-amber-600 transition-colors">
