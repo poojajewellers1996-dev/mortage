@@ -38,6 +38,9 @@ async function migratePartyLedger() {
 
       ALTER TABLE party_ledgers ADD COLUMN IF NOT EXISTS opening_amount_balance NUMERIC(14, 2) NOT NULL DEFAULT 0.00;
       ALTER TABLE party_ledgers ADD COLUMN IF NOT EXISTS current_amount_balance NUMERIC(14, 2) NOT NULL DEFAULT 0.00;
+
+      ALTER TABLE party_ledger_entries ADD COLUMN IF NOT EXISTS gross_weight NUMERIC(12, 3);
+      ALTER TABLE party_ledger_entries ADD COLUMN IF NOT EXISTS purity_percent NUMERIC(6, 2);
     `);
     console.log('✅ Party ledger tables created successfully in PostgreSQL!');
   } catch (err) {

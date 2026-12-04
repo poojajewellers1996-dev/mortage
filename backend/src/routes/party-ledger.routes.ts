@@ -22,6 +22,8 @@ const entrySchema = z.object({
   amount: z.union([z.number(), z.string()]).optional().default(0).transform(v => Number(v) || 0),
   rateCut: z.union([z.number(), z.string()]).optional().default(0).transform(v => Number(v) || 0),
   rateUnit: z.enum(['per_1g', 'per_10g', 'per_1kg']).optional().default('per_1g'),
+  grossWeight: z.union([z.number(), z.string()]).optional().nullable().transform(v => (v !== null && v !== undefined && v !== '' ? Number(v) || 0 : null)),
+  purityPercent: z.union([z.number(), z.string()]).optional().nullable().transform(v => (v !== null && v !== undefined && v !== '' ? Number(v) || 0 : null)),
   weightGrams: z.union([z.number(), z.string()]).optional().default(0).transform(v => Number(v) || 0),
   remarks: z.string().optional().nullable(),
 });
@@ -47,6 +49,8 @@ function resolveEntryValues(data: z.infer<typeof entrySchema>) {
           amount: data.amount.toFixed(2),
           rateCut: data.rateCut.toFixed(2),
           rateUnit: data.rateUnit,
+          grossWeight: null,
+          purityPercent: null,
           weightGrams: finalWeight.toFixed(3),
         },
       };
@@ -58,13 +62,23 @@ function resolveEntryValues(data: z.infer<typeof entrySchema>) {
         amount: data.amount.toFixed(2),
         rateCut: '0.00',
         rateUnit: data.rateUnit,
+        grossWeight: null,
+        purityPercent: null,
         weightGrams: '0.000',
       },
     };
   }
 
-  if (data.weightGrams <= 0) {
-    return { error: 'Metal weight must be greater than zero' };
+  let pureWeight = data.weightGrams;
+  const gross = data.grossWeight && data.grossWeight > 0 ? data.grossWeight : null;
+  const purity = data.purityPercent && data.purityPercent > 0 ? data.purityPercent : null;
+
+  if (pureWeight <= 0 && gross && purity) {
+    pureWeight = Math.round(((gross * purity) / 100) * 1000) / 1000;
+  }
+
+  if (pureWeight <= 0) {
+    return { error: 'Pure metal weight must be greater than zero' };
   }
   return {
     values: {
@@ -72,7 +86,9 @@ function resolveEntryValues(data: z.infer<typeof entrySchema>) {
       amount: '0.00',
       rateCut: '0.00',
       rateUnit: data.rateUnit,
-      weightGrams: data.weightGrams.toFixed(3),
+      grossWeight: gross ? gross.toFixed(3) : null,
+      purityPercent: purity ? purity.toFixed(2) : null,
+      weightGrams: pureWeight.toFixed(3),
     },
   };
 }

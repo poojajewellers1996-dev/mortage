@@ -469,7 +469,7 @@ function PartyLedgerPageInner() {
                           <th className="py-3 px-4">Date</th>
                           <th className="py-3 px-3">Particulars</th>
                           <th className="py-3 px-3 text-center">Metal / Type</th>
-                          <th className="py-3 px-3 text-right">Rate Cut</th>
+                          <th className="py-3 px-3 text-right">Rate / Purity</th>
                           <th className="py-3 px-4 text-right bg-emerald-50/70 text-emerald-900 border-x border-emerald-100">
                             Incoming (+)
                           </th>
@@ -548,6 +548,8 @@ function PartyLedgerPageInner() {
                                 (entry.entryType === "amount_rate_cut" ||
                                   entry.entryType === "amount_bill_add")
                                   ? `${formatIndianCurrency(entry.amount)} @ ${formatIndianCurrency(entry.rateCut)} ${formatRateUnitLabel(entry.rateUnit)}`
+                                  : entry.grossWeight && entry.purityPercent
+                                  ? `${formatWeight(entry.grossWeight)} × ${parseFloat(String(entry.purityPercent)).toFixed(2)}%`
                                   : "—"}
                               </td>
 

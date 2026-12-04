@@ -284,6 +284,8 @@ export const partyLedgerEntries = pgTable('party_ledger_entries', {
   amount: numeric('amount', { precision: 14, scale: 2 }).notNull().default('0.00'),
   rateCut: numeric('rate_cut', { precision: 14, scale: 2 }).notNull().default('0.00'),
   rateUnit: varchar('rate_unit', { length: 20 }).notNull().default('per_1g'), // 'per_1g' | 'per_10g' | 'per_1kg'
+  grossWeight: numeric('gross_weight', { precision: 12, scale: 3 }),
+  purityPercent: numeric('purity_percent', { precision: 6, scale: 2 }),
   weightGrams: numeric('weight_grams', { precision: 12, scale: 3 }).notNull().default('0.000'),
   remarks: text('remarks'),
   createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),

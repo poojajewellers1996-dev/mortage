@@ -409,6 +409,8 @@ export const api = {
       amount?: number;
       rateCut?: number;
       rateUnit?: "per_1g" | "per_10g" | "per_1kg";
+      grossWeight?: number | null;
+      purityPercent?: number | null;
       weightGrams?: number;
       remarks?: string;
     }
@@ -430,6 +432,8 @@ export const api = {
       amount?: number;
       rateCut?: number;
       rateUnit?: "per_1g" | "per_10g" | "per_1kg";
+      grossWeight?: number | null;
+      purityPercent?: number | null;
       weightGrams?: number;
       remarks?: string;
     }

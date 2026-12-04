@@ -216,6 +216,8 @@ export interface PartyLedgerEntry {
   amount: string | number;
   rateCut: string | number;
   rateUnit: "per_1g" | "per_10g" | "per_1kg";
+  grossWeight?: string | number | null;
+  purityPercent?: string | number | null;
   weightGrams: string | number;
   balanceAfterGold?: string;
   balanceAfterSilver?: string;

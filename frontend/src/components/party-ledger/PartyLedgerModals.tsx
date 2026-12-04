@@ -307,6 +307,8 @@ export function PartyEntryModal({
   const [amount, setAmount] = useState("");
   const [rateCut, setRateCut] = useState("");
   const [rateUnit, setRateUnit] = useState<RateUnit>("per_1g");
+  const [grossWeight, setGrossWeight] = useState("");
+  const [purityPercent, setPurityPercent] = useState("100");
   const [weightGrams, setWeightGrams] = useState("");
   const [isWeightManuallyEdited, setIsWeightManuallyEdited] = useState(false);
   const [remarks, setRemarks] = useState("");
@@ -339,6 +341,16 @@ export function PartyEntryModal({
           : ""
       );
       setRateUnit((editingEntry.rateUnit as RateUnit) || "per_1g");
+      setGrossWeight(
+        !hasMetalWeight
+          ? ""
+          : editingEntry.grossWeight
+          ? String(editingEntry.grossWeight)
+          : String(editingEntry.weightGrams || "")
+      );
+      setPurityPercent(
+        editingEntry.purityPercent ? String(editingEntry.purityPercent) : "100"
+      );
       setWeightGrams(hasMetalWeight ? String(editingEntry.weightGrams || "") : "");
       setIsWeightManuallyEdited(true);
       setRemarks(editingEntry.remarks || "");
@@ -350,28 +362,52 @@ export function PartyEntryModal({
       setAmount("");
       setRateCut("");
       setRateUnit("per_1g");
+      setGrossWeight("");
+      setPurityPercent("100");
       setWeightGrams("");
       setIsWeightManuallyEdited(false);
       setRemarks("");
     }
   }, [isOpen, initialMode, editingEntry]);
 
-  // Auto-calculate adjusted metal weight when Amount + Rate Cut are active
+  // Auto-calculate adjusted metal weight for Amount + Rate Cut OR Gross Weight × Purity %
   useEffect(() => {
-    if (!isAmountMode || !useRateCut || isWeightManuallyEdited) return;
-    const amt = parseFloat(amount || "0");
-    const rate = parseFloat(rateCut || "0");
-    if (amt > 0 && rate > 0) {
-      const divisor = rateUnit === "per_10g" ? 10 : rateUnit === "per_1kg" ? 1000 : 1;
-      const ratePerGram = rate / divisor;
-      if (ratePerGram > 0) {
-        const calcWeight = (amt / ratePerGram).toFixed(3);
-        setWeightGrams(calcWeight);
-        return;
+    if (isWeightManuallyEdited) return;
+
+    if (isAmountMode) {
+      if (!useRateCut) return;
+      const amt = parseFloat(amount || "0");
+      const rate = parseFloat(rateCut || "0");
+      if (amt > 0 && rate > 0) {
+        const divisor = rateUnit === "per_10g" ? 10 : rateUnit === "per_1kg" ? 1000 : 1;
+        const ratePerGram = rate / divisor;
+        if (ratePerGram > 0) {
+          setWeightGrams((amt / ratePerGram).toFixed(3));
+          return;
+        }
       }
+      setWeightGrams("");
+      return;
     }
-    setWeightGrams("");
-  }, [isAmountMode, useRateCut, amount, rateCut, rateUnit, isWeightManuallyEdited]);
+
+    // Metal Given / Metal Taken: Gross Weight × Purity % / 100 = Pure Weight
+    const gross = parseFloat(grossWeight || "0");
+    const purity = parseFloat(purityPercent || "0");
+    if (gross > 0 && purity > 0) {
+      setWeightGrams(((gross * purity) / 100).toFixed(3));
+    } else {
+      setWeightGrams("");
+    }
+  }, [
+    isAmountMode,
+    useRateCut,
+    amount,
+    rateCut,
+    rateUnit,
+    grossWeight,
+    purityPercent,
+    isWeightManuallyEdited,
+  ]);
 
   const currentGold = parseFloat(String(party?.currentGoldWeight || 0)) || 0;
   const currentSilver = parseFloat(String(party?.currentSilverWeight || 0)) || 0;
@@ -450,6 +486,8 @@ export function PartyEntryModal({
 
     setIsSubmitting(true);
     try {
+      const grossNum = parseFloat(grossWeight || "0");
+      const purityNum = parseFloat(purityPercent || "0");
       const payload = {
         entryDate,
         entryType,
@@ -457,6 +495,8 @@ export function PartyEntryModal({
         amount: isAmountMode ? amtNum : 0,
         rateCut: isAmountMode && useRateCut ? rateNum : 0,
         rateUnit,
+        grossWeight: !isAmountMode && grossNum > 0 ? grossNum : null,
+        purityPercent: !isAmountMode && purityNum > 0 ? purityNum : null,
         weightGrams: isAmountMode ? (useRateCut ? wtNum : 0) : wtNum,
         remarks: remarks.trim() || undefined,
       };
@@ -796,24 +836,82 @@ export function PartyEntryModal({
               )}
             </div>
           ) : (
-            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-2">
-              <Label htmlFor="metalWeightInput" className="text-xs font-bold text-slate-800">
-                {entryType === "metal_given"
-                  ? `${metalType} Weight Given — Less from Balance (grams)`
-                  : `${metalType} Weight Taken — Add to Balance (grams)`}{" "}
-                <span className="text-rose-500">*</span>
-              </Label>
-              <Input
-                id="metalWeightInput"
-                type="number"
-                step="0.001"
-                placeholder="e.g. 12.500"
-                value={weightGrams}
-                onChange={(e) => setWeightGrams(e.target.value)}
-                className="bg-white border-slate-300 font-mono font-black text-slate-900 text-base"
-                autoFocus
-                required
-              />
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="grossWeightInput" className="text-xs font-bold text-slate-800">
+                    Gross {metalType} Weight (g) <span className="text-rose-500">*</span>
+                  </Label>
+                  <Input
+                    id="grossWeightInput"
+                    type="number"
+                    step="0.001"
+                    placeholder="e.g. 56.600"
+                    value={grossWeight}
+                    onChange={(e) => {
+                      setIsWeightManuallyEdited(false);
+                      setGrossWeight(e.target.value);
+                    }}
+                    className="bg-white border-slate-300 font-mono font-bold text-slate-900 text-base"
+                    autoFocus
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="purityPercentInput" className="text-xs font-bold text-slate-800">
+                    Purity / Touch (%) <span className="text-rose-500">*</span>
+                  </Label>
+                  <Input
+                    id="purityPercentInput"
+                    type="number"
+                    step="0.01"
+                    placeholder="e.g. 72.15 (or 100)"
+                    value={purityPercent}
+                    onChange={(e) => {
+                      setIsWeightManuallyEdited(false);
+                      setPurityPercent(e.target.value);
+                    }}
+                    className="bg-white border-slate-300 font-mono font-bold text-slate-900 text-base"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1.5 pt-1">
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="metalWeightInput" className="text-xs font-bold text-slate-900">
+                    Pure {metalType} Weight —{" "}
+                    {entryType === "metal_given" ? "Less from Balance" : "Add to Balance"} (g){" "}
+                    <span className="text-rose-500">*</span>
+                  </Label>
+                  {isWeightManuallyEdited && (
+                    <button
+                      type="button"
+                      onClick={() => setIsWeightManuallyEdited(false)}
+                      className="text-[10px] font-bold text-amber-700 underline cursor-pointer"
+                    >
+                      Auto-calculate
+                    </button>
+                  )}
+                </div>
+                <Input
+                  id="metalWeightInput"
+                  type="number"
+                  step="0.001"
+                  placeholder="e.g. 40.837"
+                  value={weightGrams}
+                  onChange={(e) => {
+                    setIsWeightManuallyEdited(true);
+                    setWeightGrams(e.target.value);
+                  }}
+                  className="bg-white border-amber-400 font-mono font-black text-amber-950 text-base"
+                  required
+                />
+                <p className="text-[11px] text-slate-600">
+                  Formula: {grossWeight || "0"} g × {purityPercent || "100"}% ={" "}
+                  <strong>{weightGrams || "0.000"} g</strong> pure {metalType}{" "}
+                  {entryType === "metal_given" ? "deducted from" : "added to"} balance.
+                </p>
+              </div>
             </div>
           )}
 
