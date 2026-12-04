@@ -121,7 +121,7 @@ export function PartyFormModal({ isOpen, party, onClose, onSuccess }: PartyFormM
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 overflow-y-auto">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 overflow-y-auto">
       <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-lg overflow-hidden animate-in fade-in zoom-in-95 duration-200">
         {/* Header */}
         <div className="bg-gradient-to-r from-[#0B1326] via-[#142240] to-[#1D3158] p-4 text-white flex items-center justify-between">
@@ -430,7 +430,7 @@ export function PartyEntryModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 overflow-y-auto">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 overflow-y-auto">
       <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 my-6">
         {/* Header */}
         <div
@@ -791,24 +791,34 @@ export function PartyStatementModal({
   const [isLoading, setIsLoading] = useState(false);
   const [editingEntry, setEditingEntry] = useState<PartyLedgerEntry | null>(null);
   const [deletingEntryId, setDeletingEntryId] = useState<string | null>(null);
+  const loadedPartyIdRef = React.useRef<string | null>(null);
 
   useEffect(() => {
-    if (isOpen && party?.id) {
+    if (!isOpen) {
+      loadedPartyIdRef.current = null;
+      return;
+    }
+    if (party?.id) {
+      const isInitialPartyOpen = loadedPartyIdRef.current !== party.id;
+      loadedPartyIdRef.current = party.id;
       setDetailParty(party);
-      setIsLoading(true);
+      if (isInitialPartyOpen) {
+        setIsLoading(true);
+      }
       api
         .getPartyLedger(party.id)
         .then((res) => {
           if (res.success && res.data) {
             setDetailParty(res.data);
             setEntries(res.data.entries || []);
-            onPartyUpdated(res.data);
           }
         })
         .catch((err) => {
           toast.error(err.message || "Failed to load party ledger.");
         })
-        .finally(() => setIsLoading(false));
+        .finally(() => {
+          if (isInitialPartyOpen) setIsLoading(false);
+        });
     }
   }, [isOpen, party?.id, party?.updatedAt]);
 

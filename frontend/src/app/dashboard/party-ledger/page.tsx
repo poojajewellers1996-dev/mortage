@@ -470,6 +470,20 @@ function PartyLedgerPageInner() {
       </Card>
 
       {/* MODALS */}
+      <PartyStatementModal
+        isOpen={!!statementParty}
+        party={statementParty}
+        onClose={() => setStatementParty(null)}
+        onQuickEntry={(p, mode) => setEntryModalState({ party: p, mode })}
+        onEditParty={(p) => {
+          setEditingParty(p);
+          setIsPartyFormOpen(true);
+        }}
+        onPartyUpdated={(updated) => {
+          syncUpdatedPartyInList(updated);
+        }}
+      />
+
       <PartyFormModal
         isOpen={isPartyFormOpen}
         party={editingParty}
@@ -494,20 +508,6 @@ function PartyLedgerPageInner() {
         onSuccess={(updatedParty) => {
           syncUpdatedPartyInList(updatedParty);
           fetchParties(true);
-        }}
-      />
-
-      <PartyStatementModal
-        isOpen={!!statementParty}
-        party={statementParty}
-        onClose={() => setStatementParty(null)}
-        onQuickEntry={(p, mode) => setEntryModalState({ party: p, mode })}
-        onEditParty={(p) => {
-          setEditingParty(p);
-          setIsPartyFormOpen(true);
-        }}
-        onPartyUpdated={(updated) => {
-          syncUpdatedPartyInList(updated);
         }}
       />
 
