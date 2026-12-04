@@ -1,14 +1,14 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, Suspense } from "react";
-import { PartyLedger } from "@/types";
+import { PartyLedger, PartyLedgerEntry } from "@/types";
 import { api } from "@/lib/api";
 import { formatIndianCurrency, formatWeight } from "@/lib/number-to-words";
 import {
   PartyFormModal,
   PartyEntryModal,
-  PartyStatementModal,
   DeletePartyModal,
+  formatRateUnitLabel,
 } from "@/components/party-ledger/PartyLedgerModals";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -22,40 +22,42 @@ import {
   Scale,
   IndianRupee,
   ArrowDownRight,
-  Eye,
+  ArrowUpRight,
+  ArrowLeft,
+  ChevronRight,
   Pencil,
   Trash2,
   Users,
   Sparkles,
   ArrowUpDown,
+  Printer,
 } from "lucide-react";
 
 type SortBy = "updatedAt" | "partyName" | "goldBalance" | "silverBalance";
+type EntryMode = "amount_rate_cut" | "metal_given" | "metal_added";
 
 function PartyLedgerPageInner() {
   const [parties, setParties] = useState<PartyLedger[]>([]);
-  const [summary, setSummary] = useState({
-    totalParties: 0,
-    totalOpeningGold: "0.000",
-    totalOpeningSilver: "0.000",
-    totalCurrentGold: "0.000",
-    totalCurrentSilver: "0.000",
-    totalAmountGiven: "0.00",
-  });
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [sortBy, setSortBy] = useState<SortBy>("updatedAt");
+
+  // Selected party workspace (null = show party names list)
+  const [selectedParty, setSelectedParty] = useState<PartyLedger | null>(null);
+  const [selectedEntries, setSelectedEntries] = useState<PartyLedgerEntry[]>([]);
+  const [isLoadingDetail, setIsLoadingDetail] = useState(false);
+  const [deletingEntryId, setDeletingEntryId] = useState<string | null>(null);
 
   // Modals State
   const [isPartyFormOpen, setIsPartyFormOpen] = useState(false);
   const [editingParty, setEditingParty] = useState<PartyLedger | null>(null);
 
   const [entryModalState, setEntryModalState] = useState<{
-    party: PartyLedger | null;
-    mode: "amount_rate_cut" | "metal_given" | "metal_added";
-  }>({ party: null, mode: "amount_rate_cut" });
+    isOpen: boolean;
+    mode: EntryMode;
+    editingEntry: PartyLedgerEntry | null;
+  }>({ isOpen: false, mode: "amount_rate_cut", editingEntry: null });
 
-  const [statementParty, setStatementParty] = useState<PartyLedger | null>(null);
   const [deletingParty, setDeletingParty] = useState<PartyLedger | null>(null);
 
   const fetchParties = (silent = false) => {
@@ -65,12 +67,11 @@ function PartyLedgerPageInner() {
       .then((res) => {
         if (res.success) {
           setParties(res.data || []);
-          if (res.summary) setSummary(res.summary);
         }
       })
       .catch((err) => {
         if (err?.statusCode === 404) {
-          toast.error("Party Ledger backend API (/api/party-ledger) returned 404. Please check that Render backend has finished deploying the latest commit.");
+          toast.error("Party Ledger backend API (/api/party-ledger) returned 404.");
         } else {
           toast.error(err.message || "Failed to load party ledgers.");
         }
@@ -84,7 +85,28 @@ function PartyLedgerPageInner() {
     fetchParties();
   }, []);
 
-  // Recompute summary cards live whenever parties array updates
+  const openPartyWorkspace = (party: PartyLedger) => {
+    setSelectedParty(party);
+    setSelectedEntries([]);
+    setIsLoadingDetail(true);
+
+    api
+      .getPartyLedger(party.id)
+      .then((res) => {
+        if (res.success && res.data) {
+          setSelectedParty(res.data);
+          setSelectedEntries(res.data.entries || []);
+          setParties((prev) =>
+            prev.map((p) => (p.id === res.data.id ? { ...p, ...res.data } : p))
+          );
+        }
+      })
+      .catch((err) => {
+        toast.error(err.message || "Failed to load party details.");
+      })
+      .finally(() => setIsLoadingDetail(false));
+  };
+
   const liveSummary = useMemo(() => {
     let totalCurrentGold = 0;
     let totalCurrentSilver = 0;
@@ -131,17 +153,424 @@ function PartyLedgerPageInner() {
           (parseFloat(String(a.currentSilverWeight || 0)) || 0)
         );
       }
-      return new Date(b.updatedAt || b.createdAt).getTime() - new Date(a.updatedAt || a.createdAt).getTime();
+      return (
+        new Date(b.updatedAt || b.createdAt).getTime() -
+        new Date(a.updatedAt || a.createdAt).getTime()
+      );
     });
   }, [parties, searchQuery, sortBy]);
 
-  const syncUpdatedPartyInList = (updated: PartyLedger) => {
-    setParties((prev) => prev.map((p) => (p.id === updated.id ? { ...p, ...updated } : p)));
-    if (statementParty && statementParty.id === updated.id) {
-      setStatementParty((prev) => (prev ? { ...prev, ...updated } : null));
+  const handleDeleteEntry = async (entryId: string) => {
+    if (!selectedParty) return;
+    setDeletingEntryId(entryId);
+    try {
+      const res = await api.deletePartyLedgerEntry(selectedParty.id, entryId);
+      if (res.success && res.data) {
+        toast.success("Entry deleted and balance recalculated!");
+        setSelectedParty(res.data.party);
+        setSelectedEntries(res.data.entries || []);
+        setParties((prev) =>
+          prev.map((p) => (p.id === res.data.party.id ? { ...p, ...res.data.party } : p))
+        );
+        fetchParties(true);
+      } else {
+        toast.error((res as any).error || "Failed to delete entry.");
+      }
+    } catch (err: any) {
+      toast.error(err.message || "Failed to delete entry.");
+    } finally {
+      setDeletingEntryId(null);
     }
   };
 
+  /* ------------------------------------------------------------------------ */
+  /* SELECTED PARTY LEDGER WORKSPACE VIEW                                     */
+  /* ------------------------------------------------------------------------ */
+  if (selectedParty) {
+    const curGold = parseFloat(String(selectedParty.currentGoldWeight || 0)) || 0;
+    const curSilver = parseFloat(String(selectedParty.currentSilverWeight || 0)) || 0;
+
+    return (
+      <div className="space-y-6 pb-12">
+        {/* Top Bar with Back Button */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-3 border-b border-slate-200/90">
+          <div className="flex items-start sm:items-center gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setSelectedParty(null);
+                setSelectedEntries([]);
+                fetchParties(true);
+              }}
+              className="gap-1.5 font-semibold shrink-0 no-print"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              <span>All Parties</span>
+            </Button>
+
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
+                  {selectedParty.partyName}
+                </h2>
+                {selectedParty.mobileNumber && (
+                  <Badge variant="outline" className="font-mono text-xs bg-slate-100 text-slate-700">
+                    {selectedParty.mobileNumber}
+                  </Badge>
+                )}
+              </div>
+              <p className="text-xs text-slate-500 mt-0.5">
+                {selectedParty.notes || "Standalone Party Reference Ledger • Gold & Silver Balance"}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap no-print">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setEditingParty(selectedParty);
+                setIsPartyFormOpen(true);
+              }}
+              className="gap-1.5 text-xs font-semibold text-amber-800 border-amber-300 hover:bg-amber-50"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+              <span>Edit Opening</span>
+            </Button>
+
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => window.print()}
+              className="gap-1.5 text-xs font-semibold"
+            >
+              <Printer className="h-3.5 w-3.5" />
+              <span>Print</span>
+            </Button>
+
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setDeletingParty(selectedParty)}
+              className="gap-1.5 text-xs font-semibold text-rose-600 border-rose-200 hover:bg-rose-50"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              <span>Delete Party</span>
+            </Button>
+          </div>
+        </div>
+
+        {/* 4 Balance Cards */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <Card className="rounded-2xl border-slate-200 bg-white p-4 shadow-xs">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
+              Opening Gold
+            </span>
+            <p className="text-xl font-bold font-mono text-slate-800 mt-1">
+              {formatWeight(selectedParty.openingGoldWeight)}
+            </p>
+          </Card>
+
+          <Card className="rounded-2xl border-amber-300 bg-gradient-to-br from-amber-500/10 via-amber-50 to-amber-100/60 p-4 shadow-sm">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-amber-900 block">
+              🪙 Current Gold Balance
+            </span>
+            <p
+              className={`text-2xl font-black font-mono mt-1 ${
+                curGold < 0 ? "text-rose-600" : "text-amber-950"
+              }`}
+            >
+              {formatWeight(curGold)}
+            </p>
+          </Card>
+
+          <Card className="rounded-2xl border-slate-200 bg-white p-4 shadow-xs">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
+              Opening Silver
+            </span>
+            <p className="text-xl font-bold font-mono text-slate-800 mt-1">
+              {formatWeight(selectedParty.openingSilverWeight)}
+            </p>
+          </Card>
+
+          <Card className="rounded-2xl border-slate-300 bg-gradient-to-br from-slate-100 to-slate-200/70 p-4 shadow-sm">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-700 block">
+              🥈 Current Silver Balance
+            </span>
+            <p
+              className={`text-2xl font-black font-mono mt-1 ${
+                curSilver < 0 ? "text-rose-600" : "text-slate-950"
+              }`}
+            >
+              {formatWeight(curSilver)}
+            </p>
+          </Card>
+        </div>
+
+        {/* Transaction Entry Bar (Given / Taken / Rate Cut) */}
+        <Card className="rounded-2xl border-slate-200/90 shadow-sm no-print">
+          <CardContent className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">
+                Record Entry for {selectedParty.partyName}
+              </h3>
+              <p className="text-xs text-slate-500">
+                Choose whether you gave amount (rate cut), gave metal (less), or took metal (+ add)
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                onClick={() =>
+                  setEntryModalState({
+                    isOpen: true,
+                    mode: "amount_rate_cut",
+                    editingEntry: null,
+                  })
+                }
+                className="bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs gap-1.5 shadow-sm"
+              >
+                <IndianRupee className="h-3.5 w-3.5" />
+                <span>Give Amount (Rate Cut)</span>
+              </Button>
+
+              <Button
+                type="button"
+                size="sm"
+                onClick={() =>
+                  setEntryModalState({
+                    isOpen: true,
+                    mode: "metal_given",
+                    editingEntry: null,
+                  })
+                }
+                className="bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs gap-1.5 shadow-sm"
+              >
+                <ArrowDownRight className="h-3.5 w-3.5" />
+                <span>Metal Given (Less)</span>
+              </Button>
+
+              <Button
+                type="button"
+                size="sm"
+                onClick={() =>
+                  setEntryModalState({
+                    isOpen: true,
+                    mode: "metal_added",
+                    editingEntry: null,
+                  })
+                }
+                className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs gap-1.5 shadow-sm"
+              >
+                <ArrowUpRight className="h-3.5 w-3.5" />
+                <span>Metal Taken (+ Add)</span>
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Passbook Entries Table */}
+        <Card className="rounded-2xl border-slate-200/90 shadow-sm overflow-hidden">
+          <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-600">
+              Passbook / Transaction History ({selectedEntries.length}{" "}
+              {selectedEntries.length === 1 ? "entry" : "entries"})
+            </span>
+          </div>
+
+          <CardContent className="p-0">
+            {isLoadingDetail ? (
+              <div className="py-12 flex flex-col items-center justify-center space-y-2">
+                <div className="h-7 w-7 animate-spin rounded-full border-3 border-amber-600 border-t-transparent" />
+                <p className="text-xs text-slate-500">Loading ledger entries...</p>
+              </div>
+            ) : selectedEntries.length === 0 ? (
+              <div className="py-14 text-center space-y-2">
+                <Sparkles className="h-8 w-8 text-amber-500 mx-auto" />
+                <p className="text-sm font-bold text-slate-800">No transactions yet</p>
+                <p className="text-xs text-slate-500 max-w-md mx-auto">
+                  Use <strong>Give Amount (Rate Cut)</strong>, <strong>Metal Given (Less)</strong>, or{" "}
+                  <strong>Metal Taken (+ Add)</strong> above to update this party&apos;s Gold &amp; Silver balance.
+                </p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold uppercase text-slate-600">
+                    <tr>
+                      <th className="py-3 px-4">Date</th>
+                      <th className="py-3 px-3">Given / Taken / Rate Cut</th>
+                      <th className="py-3 px-3 text-center">Metal</th>
+                      <th className="py-3 px-3 text-right">Amount Given</th>
+                      <th className="py-3 px-3 text-right">Rate Cut</th>
+                      <th className="py-3 px-3 text-right">Weight Adj.</th>
+                      <th className="py-3 px-3 text-right">Remaining Bal.</th>
+                      <th className="py-3 px-3">Remarks</th>
+                      <th className="py-3 px-4 text-center no-print">Edit / Del</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {selectedEntries.map((entry) => {
+                      const isAdd = entry.entryType === "metal_added";
+                      return (
+                        <tr key={entry.id} className="hover:bg-slate-50/80 transition-colors">
+                          <td className="py-3 px-4 font-mono text-slate-700 whitespace-nowrap">
+                            {entry.entryDate}
+                          </td>
+                          <td className="py-3 px-3 whitespace-nowrap">
+                            {entry.entryType === "amount_rate_cut" ? (
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900">
+                                Amount + Rate Cut
+                              </span>
+                            ) : entry.entryType === "metal_given" ? (
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 text-slate-900">
+                                Metal Given (Less)
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                                Metal Taken (+ Add)
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-3 px-3 text-center">
+                            {entry.metalType === "Silver" ? (
+                              <Badge
+                                variant="outline"
+                                className="bg-slate-100 text-slate-800 border-slate-300 text-[10px]"
+                              >
+                                🥈 Silver
+                              </Badge>
+                            ) : (
+                              <Badge
+                                variant="outline"
+                                className="bg-amber-50 text-amber-900 border-amber-300 text-[10px]"
+                              >
+                                🪙 Gold
+                              </Badge>
+                            )}
+                          </td>
+                          <td className="py-3 px-3 text-right font-mono font-semibold text-slate-900 whitespace-nowrap">
+                            {entry.entryType === "amount_rate_cut"
+                              ? formatIndianCurrency(entry.amount)
+                              : "—"}
+                          </td>
+                          <td className="py-3 px-3 text-right font-mono text-slate-600 whitespace-nowrap">
+                            {entry.entryType === "amount_rate_cut"
+                              ? `${formatIndianCurrency(entry.rateCut)} ${formatRateUnitLabel(entry.rateUnit)}`
+                              : "—"}
+                          </td>
+                          <td
+                            className={`py-3 px-3 text-right font-mono font-black whitespace-nowrap ${
+                              isAdd ? "text-emerald-700" : "text-rose-600"
+                            }`}
+                          >
+                            {isAdd ? "+" : "-"} {formatWeight(entry.weightGrams)}
+                          </td>
+                          <td className="py-3 px-3 text-right font-mono font-bold text-slate-900 whitespace-nowrap">
+                            {entry.metalType === "Silver"
+                              ? `Ag: ${formatWeight(entry.balanceAfterSilver ?? 0)}`
+                              : `Au: ${formatWeight(entry.balanceAfterGold ?? 0)}`}
+                          </td>
+                          <td className="py-3 px-3 text-slate-600 italic max-w-[200px] truncate">
+                            {entry.remarks || "—"}
+                          </td>
+                          <td className="py-3 px-4 text-center no-print">
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setEntryModalState({
+                                    isOpen: true,
+                                    mode: entry.entryType,
+                                    editingEntry: entry,
+                                  })
+                                }
+                                className="p-1.5 rounded text-amber-700 hover:bg-amber-100 transition-colors cursor-pointer"
+                                title="Edit Entry"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={deletingEntryId === entry.id}
+                                onClick={() => handleDeleteEntry(entry.id)}
+                                className="p-1.5 rounded text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer disabled:opacity-50"
+                                title="Delete Entry"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Modals for Selected Party */}
+        <PartyFormModal
+          isOpen={isPartyFormOpen}
+          party={editingParty}
+          onClose={() => {
+            setIsPartyFormOpen(false);
+            setEditingParty(null);
+          }}
+          onSuccess={(savedParty) => {
+            setSelectedParty(savedParty);
+            setParties((prev) =>
+              prev.map((p) => (p.id === savedParty.id ? { ...p, ...savedParty } : p))
+            );
+            openPartyWorkspace(savedParty);
+          }}
+        />
+
+        <PartyEntryModal
+          isOpen={entryModalState.isOpen}
+          party={selectedParty}
+          initialMode={entryModalState.mode}
+          editingEntry={entryModalState.editingEntry}
+          onClose={() =>
+            setEntryModalState({ isOpen: false, mode: "amount_rate_cut", editingEntry: null })
+          }
+          onSuccess={(updatedParty, updatedEntries) => {
+            setSelectedParty(updatedParty);
+            setSelectedEntries(updatedEntries);
+            setParties((prev) =>
+              prev.map((p) => (p.id === updatedParty.id ? { ...p, ...updatedParty } : p))
+            );
+            fetchParties(true);
+          }}
+        />
+
+        <DeletePartyModal
+          isOpen={!!deletingParty}
+          party={deletingParty}
+          onClose={() => setDeletingParty(null)}
+          onSuccess={(deletedId) => {
+            setParties((prev) => prev.filter((p) => p.id !== deletedId));
+            setSelectedParty(null);
+            setSelectedEntries([]);
+          }}
+        />
+      </div>
+    );
+  }
+
+  /* ------------------------------------------------------------------------ */
+  /* PARTY NAMES DIRECTORY VIEW (CLICK PARTY NAME TO OPEN & ENTER DETAILS)    */
+  /* ------------------------------------------------------------------------ */
   return (
     <div className="space-y-6 pb-12">
       {/* Page Header */}
@@ -154,12 +583,15 @@ function PartyLedgerPageInner() {
             <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
               Party Ledger (पार्टी खाता)
             </h2>
-            <Badge variant="outline" className="bg-slate-100 text-slate-700 border-slate-300 text-[10px] font-bold">
+            <Badge
+              variant="outline"
+              className="bg-slate-100 text-slate-700 border-slate-300 text-[10px] font-bold"
+            >
               Reference Only • Standalone
             </Badge>
           </div>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            Track party-wise Opening &amp; Current Gold/Silver balances, Amount Rate Cuts, and Metal Given adjustments
+            Click any party name below to view Gold &amp; Silver balances and record given / taken details
           </p>
         </div>
 
@@ -246,7 +678,7 @@ function PartyLedgerPageInner() {
         </Card>
       </div>
 
-      {/* Search & Filter Bar */}
+      {/* Search & Sort Bar */}
       <Card className="rounded-2xl border-slate-200/90 shadow-sm">
         <CardContent className="p-4 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
           <div className="relative flex-1">
@@ -275,20 +707,20 @@ function PartyLedgerPageInner() {
         </CardContent>
       </Card>
 
-      {/* Party Ledger Table */}
+      {/* Clean Party Names List (Click any row to enter details) */}
       <Card className="rounded-2xl border-slate-200/90 shadow-sm overflow-hidden">
         <CardContent className="p-0">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="bg-slate-50 text-[11px] font-bold uppercase text-slate-600 border-b border-slate-200">
                 <tr>
-                  <th className="px-4 py-3">Party Details</th>
-                  <th className="px-4 py-3 text-right">Opening Gold</th>
-                  <th className="px-4 py-3 text-right">Opening Silver</th>
-                  <th className="px-4 py-3 text-right">Current Gold Bal.</th>
-                  <th className="px-4 py-3 text-right">Current Silver Bal.</th>
-                  <th className="px-4 py-3 text-right">Amt Given (₹)</th>
-                  <th className="px-4 py-3 text-right">Actions</th>
+                  <th className="px-5 py-3.5">Party Name</th>
+                  <th className="px-4 py-3.5 text-right">Opening Gold</th>
+                  <th className="px-4 py-3.5 text-right">Opening Silver</th>
+                  <th className="px-4 py-3.5 text-right">Current Gold Bal.</th>
+                  <th className="px-4 py-3.5 text-right">Current Silver Bal.</th>
+                  <th className="px-4 py-3.5 text-right">Amt Given (₹)</th>
+                  <th className="px-4 py-3.5 text-right w-12"></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -310,7 +742,7 @@ function PartyLedgerPageInner() {
                           {searchQuery ? "No matching parties found" : "No Party Ledgers Created Yet"}
                         </p>
                         <p className="text-xs text-slate-500">
-                          Click <strong>Make New Party</strong> to set an Opening Balance in Gold &amp; Silver, record Amount Rate Cuts, or deduct Metal Given.
+                          Click <strong>Make New Party</strong> to create a party, then click on the party name to manage balances.
                         </p>
                         {!searchQuery && (
                           <Button
@@ -337,36 +769,31 @@ function PartyLedgerPageInner() {
                     return (
                       <tr
                         key={p.id}
-                        className="hover:bg-amber-50/30 transition-colors"
+                        onClick={() => openPartyWorkspace(p)}
+                        className="group hover:bg-amber-50/50 transition-colors cursor-pointer"
                       >
-                        <td className="px-4 py-3">
-                          <button
-                            type="button"
-                            onClick={() => setStatementParty(p)}
-                            className="text-left group cursor-pointer"
-                          >
-                            <span className="font-bold text-slate-900 group-hover:text-amber-700 transition-colors block">
-                              {p.partyName}
-                            </span>
-                            <span className="text-[11px] text-slate-500 block">
-                              {p.mobileNumber ? `${p.mobileNumber} • ` : ""}
-                              {p.entriesCount || 0} {(p.entriesCount || 0) === 1 ? "entry" : "entries"}
-                              {p.notes ? ` • ${p.notes}` : ""}
-                            </span>
-                          </button>
+                        <td className="px-5 py-3.5">
+                          <span className="font-bold text-slate-900 group-hover:text-amber-700 transition-colors block text-sm">
+                            {p.partyName}
+                          </span>
+                          <span className="text-[11px] text-slate-500 block">
+                            {p.mobileNumber ? `${p.mobileNumber} • ` : ""}
+                            {p.entriesCount || 0} {(p.entriesCount || 0) === 1 ? "entry" : "entries"}
+                            {p.notes ? ` • ${p.notes}` : ""}
+                          </span>
                         </td>
 
-                        <td className="px-4 py-3 text-right font-mono text-xs text-slate-600">
+                        <td className="px-4 py-3.5 text-right font-mono text-xs text-slate-600">
                           {formatWeight(p.openingGoldWeight)}
                         </td>
 
-                        <td className="px-4 py-3 text-right font-mono text-xs text-slate-600">
+                        <td className="px-4 py-3.5 text-right font-mono text-xs text-slate-600">
                           {formatWeight(p.openingSilverWeight)}
                         </td>
 
-                        <td className="px-4 py-3 text-right font-mono">
+                        <td className="px-4 py-3.5 text-right font-mono">
                           <span
-                            className={`inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-black ${
+                            className={`inline-flex items-center px-2.5 py-0.5 rounded-lg text-xs font-black ${
                               curGold < 0
                                 ? "bg-rose-100 text-rose-700"
                                 : curGold === 0
@@ -378,9 +805,9 @@ function PartyLedgerPageInner() {
                           </span>
                         </td>
 
-                        <td className="px-4 py-3 text-right font-mono">
+                        <td className="px-4 py-3.5 text-right font-mono">
                           <span
-                            className={`inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-black ${
+                            className={`inline-flex items-center px-2.5 py-0.5 rounded-lg text-xs font-black ${
                               curSilver < 0
                                 ? "bg-rose-100 text-rose-700"
                                 : curSilver === 0
@@ -392,72 +819,12 @@ function PartyLedgerPageInner() {
                           </span>
                         </td>
 
-                        <td className="px-4 py-3 text-right font-mono text-xs font-bold text-emerald-800">
+                        <td className="px-4 py-3.5 text-right font-mono text-xs font-bold text-emerald-800">
                           {formatIndianCurrency(p.totalAmountGiven || 0)}
                         </td>
 
-                        <td className="px-4 py-3 text-right">
-                          <div className="inline-flex items-center justify-end gap-1 flex-wrap">
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() =>
-                                setEntryModalState({ party: p, mode: "amount_rate_cut" })
-                              }
-                              className="h-7 px-2 text-[11px] font-bold text-amber-800 border-amber-300 bg-amber-50/70 hover:bg-amber-100 gap-1"
-                              title="Give Amount & Rate Cut"
-                            >
-                              <IndianRupee className="h-3 w-3" />
-                              <span>Give ₹</span>
-                            </Button>
-
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() =>
-                                setEntryModalState({ party: p, mode: "metal_given" })
-                              }
-                              className="h-7 px-2 text-[11px] font-bold text-slate-800 border-slate-300 hover:bg-slate-100 gap-1"
-                              title="Give Metal (Less from Balance)"
-                            >
-                              <ArrowDownRight className="h-3 w-3" />
-                              <span>Give Metal</span>
-                            </Button>
-
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => setStatementParty(p)}
-                              className="h-7 px-2 text-xs text-slate-700 hover:bg-slate-100 gap-1"
-                              title="View Full Ledger / Passbook"
-                            >
-                              <Eye className="h-3.5 w-3.5" />
-                              <span className="hidden xl:inline">Ledger</span>
-                            </Button>
-
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => {
-                                setEditingParty(p);
-                                setIsPartyFormOpen(true);
-                              }}
-                              className="h-7 px-1.5 text-amber-700 hover:bg-amber-100/60"
-                              title="Edit Party / Opening Balance"
-                            >
-                              <Pencil className="h-3.5 w-3.5" />
-                            </Button>
-
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => setDeletingParty(p)}
-                              className="h-7 px-1.5 text-rose-600 hover:bg-rose-50"
-                              title="Delete Party"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </Button>
-                          </div>
+                        <td className="px-4 py-3.5 text-right text-slate-400 group-hover:text-amber-600 transition-colors">
+                          <ChevronRight className="h-4 w-4 ml-auto" />
                         </td>
                       </tr>
                     );
@@ -469,21 +836,7 @@ function PartyLedgerPageInner() {
         </CardContent>
       </Card>
 
-      {/* MODALS */}
-      <PartyStatementModal
-        isOpen={!!statementParty}
-        party={statementParty}
-        onClose={() => setStatementParty(null)}
-        onQuickEntry={(p, mode) => setEntryModalState({ party: p, mode })}
-        onEditParty={(p) => {
-          setEditingParty(p);
-          setIsPartyFormOpen(true);
-        }}
-        onPartyUpdated={(updated) => {
-          syncUpdatedPartyInList(updated);
-        }}
-      />
-
+      {/* Make New Party Modal */}
       <PartyFormModal
         isOpen={isPartyFormOpen}
         party={editingParty}
@@ -491,33 +844,8 @@ function PartyLedgerPageInner() {
           setIsPartyFormOpen(false);
           setEditingParty(null);
         }}
-        onSuccess={(savedParty, isEdit) => {
-          if (isEdit) {
-            syncUpdatedPartyInList(savedParty);
-          } else {
-            setParties((prev) => [savedParty, ...prev]);
-          }
-        }}
-      />
-
-      <PartyEntryModal
-        isOpen={!!entryModalState.party}
-        party={entryModalState.party}
-        initialMode={entryModalState.mode}
-        onClose={() => setEntryModalState({ party: null, mode: "amount_rate_cut" })}
-        onSuccess={(updatedParty) => {
-          syncUpdatedPartyInList(updatedParty);
-          fetchParties(true);
-        }}
-      />
-
-      <DeletePartyModal
-        isOpen={!!deletingParty}
-        party={deletingParty}
-        onClose={() => setDeletingParty(null)}
-        onSuccess={(deletedId) => {
-          setParties((prev) => prev.filter((p) => p.id !== deletedId));
-          if (statementParty?.id === deletedId) setStatementParty(null);
+        onSuccess={(savedParty) => {
+          setParties((prev) => [savedParty, ...prev]);
         }}
       />
     </div>
