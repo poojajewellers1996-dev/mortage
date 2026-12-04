@@ -363,4 +363,87 @@ export const api = {
         body: JSON.stringify(data),
       }
     ),
+
+  // Standalone Party Ledger (Gold / Silver Reference)
+  getPartyLedgers: (params?: { search?: string }) =>
+    apiFetch<{ success: boolean; data: any[]; summary: any }>("/api/party-ledger", { params }),
+  getPartyLedger: (id: string) =>
+    apiFetch<{ success: boolean; data: any }>(`/api/party-ledger/${id}`),
+  createPartyLedger: (data: {
+    partyName: string;
+    mobileNumber?: string;
+    notes?: string;
+    openingGoldWeight: number;
+    openingSilverWeight: number;
+  }) =>
+    apiFetch<{ success: boolean; data: any; message: string }>("/api/party-ledger", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+  updatePartyLedger: (
+    id: string,
+    data: {
+      partyName: string;
+      mobileNumber?: string;
+      notes?: string;
+      openingGoldWeight: number;
+      openingSilverWeight: number;
+    }
+  ) =>
+    apiFetch<{ success: boolean; data: any; message: string }>(`/api/party-ledger/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(data),
+    }),
+  deletePartyLedger: (id: string) =>
+    apiFetch<{ success: boolean; message: string }>(`/api/party-ledger/${id}`, {
+      method: "DELETE",
+    }),
+  addPartyLedgerEntry: (
+    id: string,
+    data: {
+      entryDate: string;
+      entryType: "amount_rate_cut" | "metal_given" | "metal_added";
+      metalType: "Gold" | "Silver";
+      amount?: number;
+      rateCut?: number;
+      rateUnit?: "per_1g" | "per_10g" | "per_1kg";
+      weightGrams?: number;
+      remarks?: string;
+    }
+  ) =>
+    apiFetch<{ success: boolean; data: { entry: any; party: any; entries: any[] }; message: string }>(
+      `/api/party-ledger/${id}/entries`,
+      {
+        method: "POST",
+        body: JSON.stringify(data),
+      }
+    ),
+  updatePartyLedgerEntry: (
+    id: string,
+    entryId: string,
+    data: {
+      entryDate: string;
+      entryType: "amount_rate_cut" | "metal_given" | "metal_added";
+      metalType: "Gold" | "Silver";
+      amount?: number;
+      rateCut?: number;
+      rateUnit?: "per_1g" | "per_10g" | "per_1kg";
+      weightGrams?: number;
+      remarks?: string;
+    }
+  ) =>
+    apiFetch<{ success: boolean; data: { party: any; entries: any[] }; message: string }>(
+      `/api/party-ledger/${id}/entries/${entryId}`,
+      {
+        method: "PUT",
+        body: JSON.stringify(data),
+      }
+    ),
+  deletePartyLedgerEntry: (id: string, entryId: string) =>
+    apiFetch<{ success: boolean; data: { party: any; entries: any[] }; message: string }>(
+      `/api/party-ledger/${id}/entries/${entryId}`,
+      {
+        method: "DELETE",
+      }
+    ),
 };

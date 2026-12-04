@@ -21,6 +21,7 @@ import {
   Landmark,
   Undo2,
   Boxes,
+  BookOpen,
 } from "lucide-react";
 
 interface MobileNavProps {
@@ -128,6 +129,17 @@ export function MobileNav({ isOpen, onClose }: MobileNavProps) {
           href: "/dashboard/repledge/released",
           icon: Undo2,
           badge: "Released",
+        },
+      ],
+    },
+    {
+      group: "PARTY LEDGER (पार्टी खाता)",
+      items: [
+        {
+          name: "Party Ledger",
+          href: "/dashboard/party-ledger",
+          icon: BookOpen,
+          badge: "Reference",
         },
       ],
     },

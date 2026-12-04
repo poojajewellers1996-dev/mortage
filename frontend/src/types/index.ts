@@ -206,3 +206,35 @@ export interface DashboardAnalytics {
     color: string;
   }[];
 }
+
+export interface PartyLedgerEntry {
+  id: string;
+  partyId: string;
+  entryDate: string;
+  entryType: "amount_rate_cut" | "metal_given" | "metal_added";
+  metalType: "Gold" | "Silver";
+  amount: string | number;
+  rateCut: string | number;
+  rateUnit: "per_1g" | "per_10g" | "per_1kg";
+  weightGrams: string | number;
+  balanceAfterGold?: string;
+  balanceAfterSilver?: string;
+  remarks?: string | null;
+  createdAt: string;
+}
+
+export interface PartyLedger {
+  id: string;
+  partyName: string;
+  mobileNumber?: string | null;
+  notes?: string | null;
+  openingGoldWeight: string | number;
+  openingSilverWeight: string | number;
+  currentGoldWeight: string | number;
+  currentSilverWeight: string | number;
+  entriesCount?: number;
+  totalAmountGiven?: string;
+  entries?: PartyLedgerEntry[];
+  createdAt: string;
+  updatedAt: string;
+}

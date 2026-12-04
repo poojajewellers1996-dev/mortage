@@ -255,3 +255,35 @@ export const businessSettings = pgTable('business_settings', {
   termsAndConditions: text('terms_and_conditions'),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+// ============================================================================
+// 9. PARTY LEDGERS & ENTRIES (STANDALONE GOLD/SILVER REFERENCE KHATA)
+// ============================================================================
+export const partyLedgers = pgTable('party_ledgers', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  partyName: varchar('party_name', { length: 255 }).notNull(),
+  mobileNumber: varchar('mobile_number', { length: 30 }),
+  notes: text('notes'),
+  openingGoldWeight: numeric('opening_gold_weight', { precision: 12, scale: 3 }).notNull().default('0.000'),
+  openingSilverWeight: numeric('opening_silver_weight', { precision: 12, scale: 3 }).notNull().default('0.000'),
+  currentGoldWeight: numeric('current_gold_weight', { precision: 12, scale: 3 }).notNull().default('0.000'),
+  currentSilverWeight: numeric('current_silver_weight', { precision: 12, scale: 3 }).notNull().default('0.000'),
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const partyLedgerEntries = pgTable('party_ledger_entries', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  partyId: uuid('party_id').notNull().references(() => partyLedgers.id, { onDelete: 'cascade' }),
+  entryDate: date('entry_date').notNull().defaultNow(),
+  entryType: varchar('entry_type', { length: 30 }).notNull(), // 'amount_rate_cut' | 'metal_given' | 'metal_added'
+  metalType: varchar('metal_type', { length: 20 }).notNull(), // 'Gold' | 'Silver'
+  amount: numeric('amount', { precision: 14, scale: 2 }).notNull().default('0.00'),
+  rateCut: numeric('rate_cut', { precision: 14, scale: 2 }).notNull().default('0.00'),
+  rateUnit: varchar('rate_unit', { length: 20 }).notNull().default('per_1g'), // 'per_1g' | 'per_10g' | 'per_1kg'
+  weightGrams: numeric('weight_grams', { precision: 12, scale: 3 }).notNull().default('0.000'),
+  remarks: text('remarks'),
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
