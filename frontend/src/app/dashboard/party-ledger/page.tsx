@@ -435,144 +435,222 @@ function PartyLedgerPageInner() {
                 </p>
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold uppercase text-slate-600">
-                    <tr>
-                      <th className="py-3 px-4">Date</th>
-                      <th className="py-3 px-3">Given / Taken / Bill</th>
-                      <th className="py-3 px-3 text-center">Metal / Type</th>
-                      <th className="py-3 px-3 text-right">Amount (₹)</th>
-                      <th className="py-3 px-3 text-right">Rate Cut</th>
-                      <th className="py-3 px-3 text-right">Balance Adj.</th>
-                      <th className="py-3 px-3 text-right">Remaining Bal.</th>
-                      <th className="py-3 px-3">Remarks</th>
-                      <th className="py-3 px-4 text-center no-print">Edit / Del</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {selectedEntries.map((entry) => {
-                      const wt = parseFloat(String(entry.weightGrams || 0)) || 0;
-                      const isDirectAmount =
-                        (entry.entryType === "amount_rate_cut" || entry.entryType === "amount_bill_add") &&
-                        (entry.metalType === "Amount" || wt === 0);
-                      const isAdd =
-                        entry.entryType === "metal_added" || entry.entryType === "amount_bill_add";
+              (() => {
+                const tally = selectedEntries.reduce(
+                  (acc, entry) => {
+                    const wt = parseFloat(String(entry.weightGrams || 0)) || 0;
+                    const amt = parseFloat(String(entry.amount || 0)) || 0;
+                    const isDirectAmount =
+                      (entry.entryType === "amount_rate_cut" || entry.entryType === "amount_bill_add") &&
+                      (entry.metalType === "Amount" || wt === 0);
+                    const isAdd =
+                      entry.entryType === "metal_added" || entry.entryType === "amount_bill_add";
 
-                      return (
-                        <tr key={entry.id} className="hover:bg-slate-50/80 transition-colors">
-                          <td className="py-3 px-4 font-mono text-slate-700 whitespace-nowrap">
-                            {entry.entryDate}
-                          </td>
-                          <td className="py-3 px-3 whitespace-nowrap">
-                            {entry.entryType === "amount_bill_add" ? (
-                              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-sky-900">
-                                {isDirectAmount ? "Amount Bill (+ ₹)" : "Amount Bill + Rate Cut"}
-                              </span>
-                            ) : entry.entryType === "amount_rate_cut" ? (
-                              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900">
-                                {isDirectAmount ? "Direct ₹ Paid (Less)" : "Amount + Rate Cut"}
-                              </span>
-                            ) : entry.entryType === "metal_given" ? (
-                              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 text-slate-900">
-                                Metal Given (Less)
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
-                                Metal Taken (+ Add)
-                              </span>
-                            )}
-                          </td>
-                          <td className="py-3 px-3 text-center">
-                            {isDirectAmount ? (
-                              <Badge
-                                variant="outline"
-                                className="bg-sky-50 text-sky-900 border-sky-300 text-[10px]"
-                              >
-                                ₹ Amount
-                              </Badge>
-                            ) : entry.metalType === "Silver" ? (
-                              <Badge
-                                variant="outline"
-                                className="bg-slate-100 text-slate-800 border-slate-300 text-[10px]"
-                              >
-                                🥈 Silver
-                              </Badge>
-                            ) : (
-                              <Badge
-                                variant="outline"
-                                className="bg-amber-50 text-amber-900 border-amber-300 text-[10px]"
-                              >
-                                🪙 Gold
-                              </Badge>
-                            )}
-                          </td>
-                          <td className="py-3 px-3 text-right font-mono font-semibold text-slate-900 whitespace-nowrap">
-                            {entry.entryType === "amount_rate_cut" ||
-                            entry.entryType === "amount_bill_add"
-                              ? formatIndianCurrency(entry.amount)
-                              : "—"}
-                          </td>
-                          <td className="py-3 px-3 text-right font-mono text-slate-600 whitespace-nowrap">
-                            {!isDirectAmount &&
+                    if (isDirectAmount) {
+                      if (isAdd) acc.inAmount += amt;
+                      else acc.outAmount += amt;
+                    } else if (entry.metalType === "Silver") {
+                      if (isAdd) acc.inSilver += wt;
+                      else acc.outSilver += wt;
+                    } else {
+                      if (isAdd) acc.inGold += wt;
+                      else acc.outGold += wt;
+                    }
+                    return acc;
+                  },
+                  { inGold: 0, inSilver: 0, inAmount: 0, outGold: 0, outSilver: 0, outAmount: 0 }
+                );
+
+                return (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold uppercase text-slate-600">
+                        <tr>
+                          <th className="py-3 px-4">Date</th>
+                          <th className="py-3 px-3">Particulars</th>
+                          <th className="py-3 px-3 text-center">Metal / Type</th>
+                          <th className="py-3 px-3 text-right">Rate Cut</th>
+                          <th className="py-3 px-4 text-right bg-emerald-50/70 text-emerald-900 border-x border-emerald-100">
+                            Incoming (+)
+                          </th>
+                          <th className="py-3 px-4 text-right bg-rose-50/70 text-rose-900 border-r border-rose-100">
+                            Outgoing (-)
+                          </th>
+                          <th className="py-3 px-3 text-right">Remaining Bal.</th>
+                          <th className="py-3 px-3">Remarks</th>
+                          <th className="py-3 px-4 text-center no-print">Edit / Del</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {selectedEntries.map((entry) => {
+                          const wt = parseFloat(String(entry.weightGrams || 0)) || 0;
+                          const isDirectAmount =
                             (entry.entryType === "amount_rate_cut" ||
-                              entry.entryType === "amount_bill_add")
-                              ? `${formatIndianCurrency(entry.rateCut)} ${formatRateUnitLabel(entry.rateUnit)}`
-                              : "—"}
+                              entry.entryType === "amount_bill_add") &&
+                            (entry.metalType === "Amount" || wt === 0);
+                          const isAdd =
+                            entry.entryType === "metal_added" ||
+                            entry.entryType === "amount_bill_add";
+                          const formattedValue = isDirectAmount
+                            ? formatIndianCurrency(entry.amount)
+                            : formatWeight(entry.weightGrams);
+
+                          return (
+                            <tr key={entry.id} className="hover:bg-slate-50/80 transition-colors">
+                              <td className="py-3 px-4 font-mono text-slate-700 whitespace-nowrap">
+                                {entry.entryDate}
+                              </td>
+                              <td className="py-3 px-3 whitespace-nowrap">
+                                {entry.entryType === "amount_bill_add" ? (
+                                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-sky-900">
+                                    {isDirectAmount ? "Amount Bill (+ ₹)" : "Amount Bill + Rate Cut"}
+                                  </span>
+                                ) : entry.entryType === "amount_rate_cut" ? (
+                                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900">
+                                    {isDirectAmount ? "Direct ₹ Paid" : "Amount + Rate Cut"}
+                                  </span>
+                                ) : entry.entryType === "metal_given" ? (
+                                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 text-slate-900">
+                                    Metal Given
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                                    Metal Taken
+                                  </span>
+                                )}
+                              </td>
+                              <td className="py-3 px-3 text-center">
+                                {isDirectAmount ? (
+                                  <Badge
+                                    variant="outline"
+                                    className="bg-sky-50 text-sky-900 border-sky-300 text-[10px]"
+                                  >
+                                    ₹ Amount
+                                  </Badge>
+                                ) : entry.metalType === "Silver" ? (
+                                  <Badge
+                                    variant="outline"
+                                    className="bg-slate-100 text-slate-800 border-slate-300 text-[10px]"
+                                  >
+                                    🥈 Silver
+                                  </Badge>
+                                ) : (
+                                  <Badge
+                                    variant="outline"
+                                    className="bg-amber-50 text-amber-900 border-amber-300 text-[10px]"
+                                  >
+                                    🪙 Gold
+                                  </Badge>
+                                )}
+                              </td>
+                              <td className="py-3 px-3 text-right font-mono text-[11px] text-slate-600 whitespace-nowrap">
+                                {!isDirectAmount &&
+                                (entry.entryType === "amount_rate_cut" ||
+                                  entry.entryType === "amount_bill_add")
+                                  ? `${formatIndianCurrency(entry.amount)} @ ${formatIndianCurrency(entry.rateCut)} ${formatRateUnitLabel(entry.rateUnit)}`
+                                  : "—"}
+                              </td>
+
+                              {/* INCOMING (+) COLUMN */}
+                              <td className="py-3 px-4 text-right font-mono font-black whitespace-nowrap bg-emerald-50/35 border-x border-emerald-100/80 text-emerald-700">
+                                {isAdd ? `+ ${formattedValue}` : <span className="text-slate-300 font-normal">—</span>}
+                              </td>
+
+                              {/* OUTGOING (-) COLUMN */}
+                              <td className="py-3 px-4 text-right font-mono font-black whitespace-nowrap bg-rose-50/35 border-r border-rose-100/80 text-rose-600">
+                                {!isAdd ? `- ${formattedValue}` : <span className="text-slate-300 font-normal">—</span>}
+                              </td>
+
+                              <td className="py-3 px-3 text-right font-mono font-bold text-slate-900 whitespace-nowrap">
+                                {isDirectAmount
+                                  ? formatIndianCurrency(entry.balanceAfterAmount ?? 0)
+                                  : entry.metalType === "Silver"
+                                  ? `Ag: ${formatWeight(entry.balanceAfterSilver ?? 0)}`
+                                  : `Au: ${formatWeight(entry.balanceAfterGold ?? 0)}`}
+                              </td>
+                              <td className="py-3 px-3 text-slate-600 italic max-w-[180px] truncate">
+                                {entry.remarks || "—"}
+                              </td>
+                              <td className="py-3 px-4 text-center no-print">
+                                <div className="inline-flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setEntryModalState({
+                                        isOpen: true,
+                                        mode: entry.entryType,
+                                        editingEntry: entry,
+                                      })
+                                    }
+                                    className="p-1.5 rounded text-amber-700 hover:bg-amber-100 transition-colors cursor-pointer"
+                                    title="Edit Entry"
+                                  >
+                                    <Pencil className="h-3.5 w-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={deletingEntryId === entry.id}
+                                    onClick={() => handleDeleteEntry(entry.id)}
+                                    className="p-1.5 rounded text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer disabled:opacity-50"
+                                    title="Delete Entry"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                      <tfoot className="bg-slate-50 border-t-2 border-slate-200 font-mono text-xs font-bold">
+                        <tr>
+                          <td colSpan={4} className="py-3 px-4 text-right uppercase tracking-wider text-[11px] text-slate-700">
+                            Tally Totals (कुल जोड़):
                           </td>
-                          <td
-                            className={`py-3 px-3 text-right font-mono font-black whitespace-nowrap ${
-                              isAdd ? "text-emerald-700" : "text-rose-600"
-                            }`}
-                          >
-                            {isAdd ? "+" : "-"}{" "}
-                            {isDirectAmount
-                              ? formatIndianCurrency(entry.amount)
-                              : formatWeight(entry.weightGrams)}
+                          <td className="py-3 px-4 text-right bg-emerald-50/70 border-x border-emerald-200 text-emerald-800 space-y-0.5">
+                            {tally.inAmount > 0 && (
+                              <div className="whitespace-nowrap">+ {formatIndianCurrency(tally.inAmount)}</div>
+                            )}
+                            {tally.inGold > 0 && (
+                              <div className="whitespace-nowrap">Au: + {formatWeight(tally.inGold)}</div>
+                            )}
+                            {tally.inSilver > 0 && (
+                              <div className="whitespace-nowrap">Ag: + {formatWeight(tally.inSilver)}</div>
+                            )}
+                            {tally.inAmount === 0 && tally.inGold === 0 && tally.inSilver === 0 && "—"}
                           </td>
-                          <td className="py-3 px-3 text-right font-mono font-bold text-slate-900 whitespace-nowrap">
-                            {isDirectAmount
-                              ? formatIndianCurrency(entry.balanceAfterAmount ?? 0)
-                              : entry.metalType === "Silver"
-                              ? `Ag: ${formatWeight(entry.balanceAfterSilver ?? 0)}`
-                              : `Au: ${formatWeight(entry.balanceAfterGold ?? 0)}`}
+                          <td className="py-3 px-4 text-right bg-rose-50/70 border-r border-rose-200 text-rose-700 space-y-0.5">
+                            {tally.outAmount > 0 && (
+                              <div className="whitespace-nowrap">- {formatIndianCurrency(tally.outAmount)}</div>
+                            )}
+                            {tally.outGold > 0 && (
+                              <div className="whitespace-nowrap">Au: - {formatWeight(tally.outGold)}</div>
+                            )}
+                            {tally.outSilver > 0 && (
+                              <div className="whitespace-nowrap">Ag: - {formatWeight(tally.outSilver)}</div>
+                            )}
+                            {tally.outAmount === 0 && tally.outGold === 0 && tally.outSilver === 0 && "—"}
                           </td>
-                          <td className="py-3 px-3 text-slate-600 italic max-w-[200px] truncate">
-                            {entry.remarks || "—"}
+                          <td className="py-3 px-3 text-right text-slate-900 space-y-0.5">
+                            {curAmount !== 0 && (
+                              <div className="whitespace-nowrap text-sky-900">{formatIndianCurrency(curAmount)}</div>
+                            )}
+                            {curGold !== 0 && (
+                              <div className="whitespace-nowrap text-amber-900">Au: {formatWeight(curGold)}</div>
+                            )}
+                            {curSilver !== 0 && (
+                              <div className="whitespace-nowrap text-slate-800">Ag: {formatWeight(curSilver)}</div>
+                            )}
                           </td>
-                          <td className="py-3 px-4 text-center no-print">
-                            <div className="inline-flex items-center gap-1">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setEntryModalState({
-                                    isOpen: true,
-                                    mode: entry.entryType,
-                                    editingEntry: entry,
-                                  })
-                                }
-                                className="p-1.5 rounded text-amber-700 hover:bg-amber-100 transition-colors cursor-pointer"
-                                title="Edit Entry"
-                              >
-                                <Pencil className="h-3.5 w-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                disabled={deletingEntryId === entry.id}
-                                onClick={() => handleDeleteEntry(entry.id)}
-                                className="p-1.5 rounded text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer disabled:opacity-50"
-                                title="Delete Entry"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </button>
-                            </div>
+                          <td colSpan={2} className="py-3 px-3 text-[11px] font-sans font-normal text-slate-500">
+                            Opening + Incoming − Outgoing
                           </td>
                         </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                      </tfoot>
+                    </table>
+                  </div>
+                );
+              })()
             )}
           </CardContent>
         </Card>
